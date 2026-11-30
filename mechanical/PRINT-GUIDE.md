@@ -35,7 +35,7 @@ All STLs are in `mechanical/stl/`. The models are licensed
 
 | Setting | Recommended |
 |---|---|
-| Layer height | 0.20 mm for everything except the flaps; **0.08 mm for the flaps** |
+| Layer height | 0.20 mm for everything except the flaps; **0.16 mm for the flaps** |
 | Infill | 20% |
 | Supports | **Left Wheel only** — none for any other part |
 | Material | PLA (fine); PETG for better heat resistance |
@@ -55,6 +55,11 @@ The 45 print-ready flaps are in `mechanical/stl/flaps/`, one 3MF per flap
 (`flap_<n>_<front>_<back>.3mf`, black flap plus white character decals), ready to
 open in your slicer. `flap_1` (`°` / space) is the one that goes next to the tab on
 the Right Wheel — see step 5 of [ASSEMBLY-GUIDE.md](ASSEMBLY-GUIDE.md).
+
+Use a very opaque white for the characters. They are inlaid only 0.3 mm deep, so
+a thin or slightly translucent white lets the black show through and the
+characters look grey. Print one test flap and hold it against a light before
+printing all 45.
 
 To regenerate them, or make a set with a different font or size, use the generator
 script:
