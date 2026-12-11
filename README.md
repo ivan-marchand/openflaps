@@ -8,7 +8,10 @@ ATtiny84 board and a 28BYJ-48 stepper motor that flips a wheel of 45 printed fla
 
 **▶ [Watch it in action](https://youtu.be/RAdpgOrNJik)** (70 s) · **[Download the hardware kit](https://github.com/ivan-marchand/openflaps/releases/latest)**: STLs, flaps, guides as PDFs and PCB files
 
-**Featured on [Hackaday](https://hackaday.com/2026/11/26/another-split-flap-display-you-can-print-yourself/)** (November 2026)
+**Featured on** [Hackaday](https://hackaday.com/2026/11/26/another-split-flap-display-you-can-print-yourself/) ·
+[Hackster](https://www.hackster.io/news/taking-a-break-from-pixels-1e1581ed61d7) ·
+[Adafruit](https://blog.adafruit.com/2026/11/30/an-open-source-3d-printed-split-flap-display/) ·
+[Open Source For You](https://www.opensourceforu.com/2026/11/open-source-split-flap-display-uses-raspberry-pi-pico-w/)
 
 | | | |
 |:-:|:-:|:-:|
