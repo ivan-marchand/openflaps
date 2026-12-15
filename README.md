@@ -51,8 +51,9 @@ The [assembly guide](mechanical/ASSEMBLY-GUIDE.md#parts) has the full list, with
 **Per character**
 - 3D-printed parts: Frame, wheels, 45 flaps, gears, Lid (see the [print guide](mechanical/PRINT-GUIDE.md))
 - Controller PCB, with the ATtiny84 and stepper driver ([Gerbers, BOM, pick-and-place, schematic](hardware/pcb/controller/))
-- 28BYJ-48 5 V stepper motor
-- Micro limit switch, with about 20 cm of 2-wire cable
+- 28BYJ-48 stepper motor: the 5 V, 1/64 geared version (2048 or "4096" steps per turn); no driver board needed
+- Subminiature micro limit switch with a long hinge lever (KW10 size), wired normally closed, with about
+  20 cm of 2-wire cable
 - M2 and M3 screws and nuts
 
 **Per block of four characters**

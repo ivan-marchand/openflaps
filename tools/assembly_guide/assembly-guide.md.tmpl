@@ -40,8 +40,8 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 
 | Item | Qty | Notes |
 |---|---|---|
-| 28BYJ-48 stepper motor | 1 per character | Shaft points +X. Ear holes are 35 mm apart, matching the two nut pockets in the Frame. |
-| Micro limit switch | 1 per character | Sits on the Limit Switch Support. |
+| 28BYJ-48 stepper motor | 1 per character | The common **5 V**, **1/64 geared**, 5-wire unipolar version with a 5-pin JST XH plug: 2048 full steps per output-shaft turn, often listed as 4096 (half-steps). Not the 12 V version, and not the 1/16 geared one (about 513 steps per turn), which the firmware doesn't expect. Many listings come with a ULN2003 driver board; you don't need it, as the Character PCB has the driver. Shaft points +X. Ear holes are 35 mm apart, matching the two nut pockets in the Frame. |
+| Micro limit switch | 1 per character | Subminiature SPDT snap-action switch with a long straight hinge lever (KW10 / D2F size: body about 12.7 × 6.5 × 5.8 mm, two M2 mounting holes about 6.5 mm apart; not the larger 20 mm KW11 size). Its current rating doesn't matter: it only switches a logic signal. It is wired normally closed (COM and NC), see step 2. Sits on the Limit Switch Support. |
 | Character PCB | 1 per character | ATtiny84 board. Gerbers, BOM and pick-and-place file: [`hardware/pcb/controller/`](../hardware/pcb/controller/). |
 | Small cable, switch to PCB | 1 per character | Two wires. Not in the CAD yet. |
 {{FASTENER_ROWS_CHARACTER}}
@@ -110,6 +110,12 @@ there's no way to solder it once it's inside the drum.
 
 1. Cut off the switch's middle pin.
 2. Solder a two-conductor wire (about 20 cm) to the two remaining, outer pins.
+
+The two wired pins must be **COM and NC**: closed when the lever is at rest, open when it is
+pressed. The firmware expects that, and on the switch used in the build these are the two
+outer pins (the middle one is NO). Pin order can differ between makers, so check with a
+multimeter before you cut: the two pins you keep should show continuity at rest and lose it
+when you press the lever.
 
 **From a real build:**
 
