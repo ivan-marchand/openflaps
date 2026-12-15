@@ -68,7 +68,7 @@ The [assembly guide](mechanical/ASSEMBLY-GUIDE.md#parts) has the full list, with
 - Printed Pico Case and Lid
 - 5 V power supply with a 5.5 × 2.5 mm barrel plug, 3 A or more (each motor draws about 0.25 A
   while it moves, and by default at most four move at once; a 5 A supply leaves plenty of headroom)
-- Optional: BME280 sensor (3.3 V breakout; not a BMP280) for indoor temperature, humidity and pressure
+- Optional: BME280 sensor for indoor temperature, humidity and pressure
 
 **Software**
 - [MicroPython](https://micropython.org/download/RPI_PICO_W/) v1.25 or later for the Pico W

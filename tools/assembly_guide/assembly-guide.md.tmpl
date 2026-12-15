@@ -53,7 +53,6 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 | Backboard PCB | 1 per set of 4 | 138 mm long = 4 × {{PITCH}} mm. Gerbers, BOM and pick-and-place file: [`hardware/pcb/daisy-chain/`](../hardware/pcb/daisy-chain/). |
 | Pico PCB with Pico W | 1 per display | Pico W and the I²C level converter both plug into 2.54 mm female headers on the board; DC barrel jack for power. Gerbers, BOM and pick-and-place file: [`hardware/pcb/pico-controller/`](../hardware/pcb/pico-controller/). |
 | I²C logic level converter | 1 per display | Plugs into the two female headers on the Pico PCB, no soldering to the board: a 4-channel 3.3 V ↔ 5 V bi-directional I²C level shifter module, e.g. [this one](https://www.amazon.com/dp/B08C9PFVGP). Solder the module's own male pin headers if they come loose in the bag. |
-| BME280 sensor (optional) | 1 per display | For the indoor temperature, humidity and pressure fields. A BME280 breakout that runs on 3.3 V; the Pico PCB's two 4-pin accessory I²C connectors (`ACCI2C1`, `ACCI2C2`, JST XH) give it 3.3 V, GND and the Pico's second I²C bus. It is detected at boot at address 0x76 or 0x77, nothing to configure. A **BMP280** (no humidity, often sold under the BME280 name) is not detected. |
 | 5 V power supply | 1 per display | Barrel plug 5.5 × 2.5 mm into the Pico PCB's 5V-IN jack; 3 A or more. |
 | Power cable, Pico PCB to Backboard | 1 per block of 4 | 2 wires, JST XH connector at each end. |
 | I²C cable, Pico PCB to Backboard | 1 per display | 2 wires, 2.54 mm pitch connector at each end. |
