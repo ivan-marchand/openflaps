@@ -54,8 +54,8 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 
 | Item | Qty | Notes |
 |---|---|---|
-| 28BYJ-48 stepper motor | 1 per character | Shaft points +X. Ear holes are 35 mm apart, matching the two nut pockets in the Frame. |
-| Micro limit switch | 1 per character | Sits on the Limit Switch Support. |
+| 28BYJ-48 stepper motor | 1 per character | The common **5 V**, **1/64 geared**, 5-wire unipolar version with a 5-pin JST XH plug: 2048 full steps per output-shaft turn, often listed as 4096 (half-steps). Not the 12 V version, and not the 1/16 geared one (about 513 steps per turn), which the firmware doesn't expect. Many listings come with a ULN2003 driver board; you don't need it, as the Character PCB has the driver. Shaft points +X. Ear holes are 35 mm apart, matching the two nut pockets in the Frame. |
+| Micro limit switch | 1 per character | Subminiature SPDT snap-action switch with a long straight hinge lever (KW10 / D2F size: body about 12.7 × 6.5 × 5.8 mm, two M2 mounting holes about 6.5 mm apart; not the larger 20 mm KW11 size). Its current rating doesn't matter: it only switches a logic signal. It is wired normally closed (COM and NC), see step 2. Sits on the Limit Switch Support. |
 | Character PCB | 1 per character | ATtiny84 board. Gerbers, BOM and pick-and-place file: [`hardware/pcb/controller/`](../hardware/pcb/controller/). |
 | Small cable, switch to PCB | 1 per character | Two wires. Not in the CAD yet. |
 | Socket button head screw M2x0.4 x 12 | 2 per character | Mount the micro limit switch on the Limit Switch Support (step 3). |
@@ -74,6 +74,7 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 | Backboard PCB | 1 per set of 4 | 138 mm long = 4 × 34.5 mm. Gerbers, BOM and pick-and-place file: [`hardware/pcb/daisy-chain/`](../hardware/pcb/daisy-chain/). |
 | Pico PCB with Pico W | 1 per display | Pico W and the I²C level converter both plug into 2.54 mm female headers on the board; DC barrel jack for power. Gerbers, BOM and pick-and-place file: [`hardware/pcb/pico-controller/`](../hardware/pcb/pico-controller/). |
 | I²C logic level converter | 1 per display | Plugs into the two female headers on the Pico PCB, no soldering to the board: a 4-channel 3.3 V ↔ 5 V bi-directional I²C level shifter module, e.g. [this one](https://www.amazon.com/dp/B08C9PFVGP). Solder the module's own male pin headers if they come loose in the bag. |
+| BME280 sensor (optional) | 1 per display | For the indoor temperature, humidity and pressure fields. A BME280 breakout that runs on 3.3 V; the Pico PCB's two 4-pin accessory I²C connectors (`ACCI2C1`, `ACCI2C2`, JST XH) give it 3.3 V, GND and the Pico's second I²C bus. It is detected at boot at address 0x76 or 0x77, nothing to configure. A **BMP280** (no humidity, often sold under the BME280 name) is not detected. |
 | 5 V power supply | 1 per display | Barrel plug 5.5 × 2.5 mm into the Pico PCB's 5V-IN jack; 3 A or more. |
 | Power cable, Pico PCB to Backboard | 1 per block of 4 | 2 wires, JST XH connector at each end. |
 | I²C cable, Pico PCB to Backboard | 1 per display | 2 wires, 2.54 mm pitch connector at each end. |
@@ -134,6 +135,12 @@ there's no way to solder it once it's inside the drum.
 
 1. Cut off the switch's middle pin.
 2. Solder a two-conductor wire (about 20 cm) to the two remaining, outer pins.
+
+The two wired pins must be **COM and NC**: closed when the lever is at rest, open when it is
+pressed. The firmware expects that, and on the switch used in the build these are the two
+outer pins (the middle one is NO). Pin order can differ between makers, so check with a
+multimeter before you cut: the two pins you keep should show continuity at rest and lose it
+when you press the lever.
 
 **From a real build:**
 
