@@ -128,6 +128,13 @@ tools/                Flap generator, assembly guide generator, release script
 
 ---
 
+## Support the project
+
+OpenFlaps is free and open source. If you enjoy it, you can
+[buy me a spool of filament on Ko-fi](https://ko-fi.com/ivanbuildsthings). Sharing a photo of your build helps too!
+
+---
+
 ## License
 
 - **3D models** (`mechanical/stl/`, including the flaps): [CC BY-SA 4.0](mechanical/stl/LICENSE.md).
