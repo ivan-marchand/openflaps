@@ -44,6 +44,7 @@ ADMIN_ONLY_TOOLS = frozenset(
 MANAGER_TOOLS = frozenset(
     {
         "set_text",
+        "clear_text",
         "set_layout",
         "home",
         "ask_claude",
@@ -110,36 +111,13 @@ def _check_text_supported(text: str) -> None:
     returns early on an unrecognized character, leaving the module showing
     whatever it showed before — no error surfaces anywhere).
     """
-    invalid = sorted({c for c in text.upper() if c not in DISPLAY_CHARSET})
+    # "\n" isn't shown: it starts the next row.
+    invalid = sorted({c for c in text.upper() if c not in DISPLAY_CHARSET and c != "\n"})
     if invalid:
         raise ToolError(
             f"Text contains characters the display can't show: {''.join(invalid)!r}. "
             f"Supported characters (case-insensitive): {DISPLAY_CHARSET!r}"
         )
-
-
-def _check_text_fits(pico: PicoClient, text: str) -> None:
-    """Reject text too long for the display instead of letting the Pico
-    silently truncate it (print_string() hard-truncates to module_count
-    with no error). Reports the row breakdown too, since char_per_row
-    hard-wraps with no word-breaking — knowing "2 rows of 8" rather than
-    just "16 total" helps fit words to row boundaries.
-    """
-    state = _translate_errors(pico.get_state)
-    module_count = state.get("module_count")
-    if not isinstance(module_count, int) or len(text) <= module_count:
-        return
-
-    char_per_row = state.get("char_per_row")
-    if isinstance(char_per_row, int) and char_per_row > 0:
-        num_rows = -(-module_count // char_per_row)  # ceil division
-        layout_desc = f"{num_rows} row(s) of up to {char_per_row} characters each, hard-wrapped with no word-breaking"
-    else:
-        layout_desc = "a single row"
-    raise ToolError(
-        f"Text is {len(text)} characters but the display only has {module_count} "
-        f"characters available ({layout_desc}); shorten it rather than relying on truncation."
-    )
 
 
 WEEKDAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -203,7 +181,7 @@ def build_server(
     )
 
     @mcp.tool()
-    def set_text(text: str) -> dict:
+    def set_text(text: str, line: int = 0) -> dict:
         """Display the given text on the split-flap display.
 
         Only these characters are physically available on the flaps
@@ -213,36 +191,63 @@ def build_server(
         since a plain literal here, unlike an f-string, actually becomes
         this tool's __doc__/description)
 
-        Also rejected if longer than the display's total capacity
-        (module_count) rather than silently truncated — check get_state()
-        first, or shorten and retry if this errors. The error reports how
-        many rows the display has and characters per row, since text
-        hard-wraps at each row boundary with no word-breaking."""
+        line: 0 (default) uses the full screen and replaces whatever was there.
+        1 is the TOP row, 2 the one below, and so on: the text covers only that
+        row, the current layout stays visible on the others, and it remains
+        until clear_text or the next full-screen text. Call get_layout() for
+        the rows and their lengths.
+
+        Full-screen text fills the rows from the top and wraps between words by
+        itself, so don't pad with spaces or count characters. "\\n" starts the
+        next row; a leading "\\n" leaves the top row blank. Text on a single
+        line can't contain "\\n". Text that doesn't fit is rejected with the row
+        lengths, not truncated: shorten it and retry."""
         _check_text_supported(text)
-        _check_text_fits(pico, text)
-        return _translate_errors(pico.set_text, text)
+        return _translate_errors(pico.set_text, text, line)
+
+    @mcp.tool()
+    def clear_text(line: int = 0) -> dict:
+        """Take text set with set_text(line=...) or ask_claude(line=...) off one
+        row (1 is the top row), or off every row when line is 0 or omitted.
+        What was underneath shows again. Doesn't affect full-screen text: use
+        set_layout to leave that."""
+        return _translate_errors(pico.clear_text, line)
 
     @mcp.tool()
     def set_layout(layout_name: str | None = None) -> dict:
         """Switch the display to layout mode, showing a saved layout template
         (e.g. a clock or date+temperature format). Omit layout_name to
         re-render the currently active layout; pass a name from get_layouts()
-        to switch to that one instead."""
+        to switch to that one instead. Replaces full-screen text, but text on
+        a single line stays (see clear_text)."""
         return _translate_errors(pico.set_layout, layout_name)
 
     @mcp.tool()
     def home() -> dict:
-        """Re-home all display modules."""
+        """Erase the display: re-home every module and leave all of them blank.
+        Also removes text set on single lines and dismisses a showing reminder.
+        It stays blank until new text, set_layout, or a reminder that comes due."""
         return _translate_errors(pico.home)
 
     @mcp.tool()
-    def ask_claude(prompt: str) -> dict:
-        """Ask the Pico's own Claude integration to generate and display a response to prompt."""
-        return _translate_errors(pico.ask_claude, prompt)
+    def ask_claude(prompt: str, line: int = 0) -> dict:
+        """Ask the Pico's own Claude integration to generate and display a
+        response to prompt, on the full screen (line 0, default) or on one line
+        like set_text."""
+        return _translate_errors(pico.ask_claude, prompt, line)
 
     @mcp.tool()
     def get_state() -> dict:
-        """Get the current display state: mode, last text shown, and module count."""
+        """Get the current display state: mode, the text on the flaps, module
+        count and rows. text is every row joined in reading order, each padded
+        to its length. line_texts lists text set on single lines, and
+        reminder the one showing, with its line (0 = full screen).
+
+        rows lists the physical rows, top first: {"line", "length", "offset"}.
+        Line 1 is the top row. offset is how many empty columns are left of the
+        row, so its first character sits at column offset + 1. Example: rows of
+        8 (offset 8) and 16 (offset 0) mean line 1 starts above column 9 of
+        line 2. Use it to line things up across rows."""
         return _translate_errors(pico.get_state)
 
     @mcp.tool()
@@ -257,8 +262,16 @@ def build_server(
 
     @mcp.tool()
     def get_layout() -> dict:
-        """Get the display's physical row layout (characters per row) —
-        not the content layout templates, see get_layouts for those."""
+        """Get the display's physical shape — not the content layout templates,
+        see get_layouts for those.
+
+        rows lists the physical rows, top first: {"line", "length", "offset"}.
+        Line 1 is the top row. offset is how many empty columns are left of the
+        row, so its first character sits at column offset + 1. Example: rows of
+        8 (offset 8) and 16 (offset 0) mean line 1 starts above column 9 of
+        line 2. Use it to line things up across rows.
+        row_align is where a shorter top row sits (left, center or right), and
+        reminder_line the line every reminder shows on (0 = full screen)."""
         return _translate_errors(pico.get_layout)
 
     @mcp.tool()
@@ -286,16 +299,27 @@ def build_server(
 
     @mcp.tool()
     @admin_only
-    def save_layout(char_per_row: int) -> dict:
-        """Set characters per row; -1 keeps every module on a single row.
-        Physical row layout only — not the content layout templates,
-        see save_layouts for those."""
-        return _translate_errors(pico.save_layout, char_per_row)
+    def save_layout(
+        char_per_row: int | None = None, row_align: str | None = None, reminder_line: int | None = None
+    ) -> dict:
+        """Change the display's physical row settings. Pass only what should
+        change; give at least one.
+        - char_per_row: modules per row; -1 keeps every module on a single row.
+        - row_align: where a shorter top row physically sits: "left", "center"
+          or "right".
+        - reminder_line: the line every reminder shows on (1 is the top row),
+          or 0 for the full screen.
+        Not the content layout templates, see save_layouts for those."""
+        given = {"char_per_row": char_per_row, "row_align": row_align, "reminder_line": reminder_line}
+        settings = {key: value for key, value in given.items() if value is not None}
+        if not settings:
+            raise ToolError("Give at least one of char_per_row, row_align or reminder_line.")
+        return _translate_errors(pico.save_layout, settings)
 
     @mcp.tool()
     def get_layouts() -> dict:
         """List saved content layout templates (name, template string,
-        alignment, and required display width) and which one is active. A
+        alignment, and whether it fits the display) and which one is active. A
         template mixes literal text with placeholders like {hours:02}{minutes:02} — see
         save_layouts for the syntax."""
         return _translate_errors(pico.get_layouts)
@@ -318,6 +342,10 @@ def build_server(
         (e.g. CLR, RAIN, SNOW, TSTM), and indoor BME280 readings indoor_temp_f,
         indoor_temp_c, indoor_humidity, pressure_hpa (hPa).
         Example: "{month:02}/{day:02}/{year:2} {temperature_f:3}°F".
+        The text fills the rows from the top and wraps between words by itself;
+        "\\n" starts the next row and a leading "\\n" leaves the top row blank,
+        e.g. "{hours:02}:{minutes:02}\\n{weekday} {day}". A row left blank is a
+        good place for reminders (see reminder_line in save_layout).
         active_layout optionally selects which entry becomes active; if
         omitted, the current active layout is kept if still present,
         otherwise the first entry is used."""
@@ -355,11 +383,14 @@ def build_server(
         duration_minutes: int | None = None,
         expires: str | None = None,
     ) -> dict:
-        """Schedule a reminder that takes over the display at a set time, then
-        restores whatever was showing before.
+        """Schedule a reminder that shows at a set time, then gives the display
+        back to whatever was showing before. All reminders use the display's
+        reminder_line (see get_layout); one too long for that line, or
+        containing "\\n", takes the full screen.
 
         All times are the DEVICE's local time (see get_timezone), not UTC.
-        - text: what to show; same character set and length limit as set_text.
+        - text: what to show; same characters, wrapping and limit as full-screen
+          set_text.
         - time: "HH:MM", 24-hour.
         - repeat: "once" | "daily" | "weekly" | "monthly" | "yearly".
         - date: "YYYY-MM-DD", default today. For once it is THE date; for
@@ -375,7 +406,6 @@ def build_server(
         appointment you want 30 minutes' notice of."""
         _check_text_supported(text)
         body = _reminder_body(text, time, repeat, date, weekdays, duration_minutes, expires)
-        _check_text_fits(pico, text)
         return _translate_errors(pico.create_reminder, body)
 
     @mcp.tool()
@@ -396,7 +426,6 @@ def build_server(
         currently in its window shows again."""
         _check_text_supported(text)
         body = _reminder_body(text, time, repeat, date, weekdays, duration_minutes, expires)
-        _check_text_fits(pico, text)
         return _translate_errors(pico.update_reminder, reminder_id, body)
 
     @mcp.tool()

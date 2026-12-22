@@ -24,9 +24,12 @@ ATtiny84 board and a 28BYJ-48 stepper motor that flips a wheel of 45 printed fla
 - **Web UI**: control the display from any browser on your network, at `http://openflaps.local/`
 - **Layouts**: build your own screens from templates: clock, date, outdoor weather (temperature,
   humidity, wind, conditions) and an optional BME280 indoor sensor, aligned left, centre or right,
-  over one or several rows
-- **Text and Claude**: show any text, or ask Claude for a short answer that fits the display
-- **Reminders**: schedule messages that show up at a given time, once or repeating
+  over one or several rows, with a live preview as you type
+- **Live typing**: tap a line of the display on the web page and type; the flaps follow as you
+  type, like a typewriter, while the layout keeps running on the other lines
+- **Ask Claude** for a short answer that fits, on the full screen or on one line
+- **Reminders**: schedule messages that show up at a given time, once or repeating, on the
+  full screen or on the line you choose
 - **Modules page**: pair new characters with a button press, set each one's I²C address, speed
   and offset, and see which ones are powered
 - **Over-the-air updates** of the Pico firmware, from the web UI or `deploy.sh --ota`

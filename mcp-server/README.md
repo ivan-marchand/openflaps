@@ -20,6 +20,16 @@ drive the display but cannot change device configuration. See
 `dismiss_reminder` manage alarm-style reminders stored on the Pico (managers and
 admins). Times are the device's local time.
 
+## Rows and lines
+
+`get_state` and `get_layout` describe the display's rows (line 1 is the top one)
+with their length and position. `set_text` and `ask_claude` can use one line and
+leave the layout on the others; `clear_text` removes it. Text wraps by itself, and
+the Pico rejects what doesn't fit.
+
+These tools need the matching Pico firmware: **update the Pico before this
+server**. An older Pico ignores `line` and cuts long text silently.
+
 ## Local development
 
 ```bash

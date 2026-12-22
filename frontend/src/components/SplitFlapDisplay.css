@@ -4,16 +4,20 @@
      without the glyphs overflowing a squeezed tile. */
   container-type: inline-size;
   --gap: clamp(2px, 0.8cqw, 6px);
+  padding: 16px 0;
+}
+
+.sfd-rows {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  padding: 16px 0;
+  width: fit-content;
+  margin: 0 auto;
 }
 
 .sfd-row {
   display: flex;
   gap: var(--gap);
-  justify-content: center;
 }
 
 .sfd-tile {

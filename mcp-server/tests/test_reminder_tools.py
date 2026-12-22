@@ -74,16 +74,6 @@ async def test_create_reminder_rejects_unknown_weekday_before_contacting_pico(tm
     assert all(path != "/api/reminders" for _, path, _ in seen)
 
 
-async def test_create_reminder_rejects_text_too_long(tmp_path: Path):
-    seen = []
-    server = make_server(tmp_path, seen, module_count=4)
-
-    with pytest.raises(ToolError, match="4 characters available"):
-        await server.call_tool("create_reminder", {"text": "TOO LONG", "time": "08:00"})
-
-    assert [path for _, path, _ in seen] == ["/api/state"]
-
-
 async def test_create_reminder_rejects_unsupported_characters(tmp_path: Path):
     seen = []
     server = make_server(tmp_path, seen)

@@ -10,8 +10,9 @@
 #                                              #   (requires curl and zip). host is
 #                                              #   the Pico's IP or hostname; defaults
 #                                              #   to openflaps.local if omitted.
+#   ./firmware/pico/deploy.sh --build          # only compile the .mpy files
 #
-# Both modes first compile app.py to app.mpy with mpy-cross. The first run
+# Every mode first compiles the modules to .mpy with mpy-cross. The first run
 # installs the pinned MPY_CROSS_VERSION into a private, gitignored venv
 # (.mpy-cross-venv/, needs python3); set MPY_CROSS=/path/to/mpy-cross to use
 # another binary instead. It must emit the .mpy format of the device's
@@ -24,10 +25,12 @@ PICO_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Bump together with the Pico's MicroPython version (1.29 -> mpy v6.3).
 MPY_CROSS_VERSION="1.29.0.post2"
 MPY_CROSS_VENV="$PICO_DIR/.mpy-cross-venv"
-FILES=(main.py app.mpy tz.py layout.py reminders.py bme280.py refresh.py index.html favicon.svg setup.html assets/index.js assets/index.css)
+MODULES=(app tz rows layout reminders bme280 refresh dispatch)  # shipped as .mpy
+FILES=(main.py "${MODULES[@]/%/.mpy}" index.html favicon.svg setup.html assets/index.js assets/index.css)
 
-# The Pico runs out of heap compiling app.py (~90 KB of source) at boot, so it
-# ships precompiled; main.py is just `import app`.
+# The Pico runs out of heap compiling app.py (~90 KB of source) at boot.
+# Compiling the smaller modules there works, but fragments the heap, which Ask
+# Claude's TLS handshake can't afford. So every module ships precompiled; main.py is just `import app`.
 ensure_mpy_cross() {
   if [ -n "$MPY_CROSS" ]; then
     if ! command -v "$MPY_CROSS" >/dev/null 2>&1; then
@@ -56,14 +59,16 @@ mpy_cross_format() {
   "$MPY_CROSS" --version | sed -n 's/.*mpy v\([0-9]*\.[0-9]*\).*/\1/p'
 }
 
-build_app_mpy() {
+build_mpy() {
   ensure_mpy_cross
-  echo "Compiling app.py -> app.mpy ($("$MPY_CROSS" --version))..."
-  "$MPY_CROSS" -o "$PICO_DIR/app.mpy" "$PICO_DIR/app.py"
+  echo "Compiling ${MODULES[*]} ($("$MPY_CROSS" --version))..."
+  for m in "${MODULES[@]}"; do
+    "$MPY_CROSS" -o "$PICO_DIR/$m.mpy" "$PICO_DIR/$m.py"
+  done
 }
 
 # Checks the Pico's MicroPython before uploading anything:
-# - its .mpy format must be what mpy-cross emits, or app.mpy fails at boot
+# - its .mpy format must be what mpy-cross emits, or the modules fail at boot
 #   (ValueError: incompatible .mpy file), leaving the Pico off WiFi until
 #   fixed over USB. sys.implementation._mpy packs version | sub << 8.
 # - MicroPython itself must be >= 1.25, the first rp2 build whose built-in
@@ -123,41 +128,10 @@ deploy_usb() {
   echo "Creating assets directory on Pico..."
   mpremote connect "$PORT" mkdir assets 2>/dev/null || true
 
-  echo "Uploading main.py..."
-  mpremote connect "$PORT" cp "$PICO_DIR/main.py" :main.py
-
-  echo "Uploading app.mpy..."
-  mpremote connect "$PORT" cp "$PICO_DIR/app.mpy" :app.mpy
-
-  echo "Uploading tz.py..."
-  mpremote connect "$PORT" cp "$PICO_DIR/tz.py" :tz.py
-
-  echo "Uploading layout.py..."
-  mpremote connect "$PORT" cp "$PICO_DIR/layout.py" :layout.py
-
-  echo "Uploading reminders.py..."
-  mpremote connect "$PORT" cp "$PICO_DIR/reminders.py" :reminders.py
-
-  echo "Uploading bme280.py..."
-  mpremote connect "$PORT" cp "$PICO_DIR/bme280.py" :bme280.py
-
-  echo "Uploading refresh.py..."
-  mpremote connect "$PORT" cp "$PICO_DIR/refresh.py" :refresh.py
-
-  echo "Uploading index.html..."
-  mpremote connect "$PORT" cp "$PICO_DIR/index.html" :index.html
-
-  echo "Uploading favicon.svg..."
-  mpremote connect "$PORT" cp "$PICO_DIR/favicon.svg" :favicon.svg
-
-  echo "Uploading setup.html..."
-  mpremote connect "$PORT" cp "$PICO_DIR/setup.html" :setup.html
-
-  echo "Uploading assets/index.js..."
-  mpremote connect "$PORT" cp "$PICO_DIR/assets/index.js" :assets/index.js
-
-  echo "Uploading assets/index.css..."
-  mpremote connect "$PORT" cp "$PICO_DIR/assets/index.css" :assets/index.css
+  for f in "${FILES[@]}"; do
+    echo "Uploading $f..."
+    mpremote connect "$PORT" cp "$PICO_DIR/$f" ":$f"
+  done
 
   echo ""
   echo "Done! Rebooting Pico..."
@@ -220,22 +194,25 @@ case "$1" in
     MODE="ota"
     OTA_HOST="$2"
     ;;
+  --build)
+    MODE="build"
+    ;;
   -h|--help)
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   "")
     ;;
   *)
     echo "Error: unknown argument '$1'"
-    echo "Usage: ./deploy.sh [--ota [host]]"
+    echo "Usage: ./deploy.sh [--ota [host] | --build]"
     exit 1
     ;;
 esac
 
-build_app_mpy
+build_mpy
 if [ "$MODE" = "ota" ]; then
   deploy_ota "$OTA_HOST"
-else
+elif [ "$MODE" = "usb" ]; then
   deploy_usb
 fi

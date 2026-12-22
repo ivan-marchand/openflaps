@@ -1,0 +1,21 @@
+[
+ {"name":"short text fills from the top","text":"HELLO","lengths":[8,16],"rows":["HELLO",""],"fits":true},
+ {"name":"date splits at a space","text":"SAT, DEC 19 2026","lengths":[8,16],"rows":["SAT, DEC","19 2026"],"fits":true},
+ {"name":"leading Enter leaves the top row blank","text":"\nSAT, DEC 19 2026","lengths":[8,16],"rows":["","SAT, DEC 19 2026"],"fits":true},
+ {"name":"wraps to fill both rows","text":"TAKE THE BINS OUT TONIGHT","lengths":[8,16],"rows":["TAKE THE","BINS OUT TONIGHT"],"fits":true},
+ {"name":"Enter after an exactly full row adds no blank row","text":"10:42 AM\nSAT, DEC 19 2026","lengths":[8,16],"rows":["10:42 AM","SAT, DEC 19 2026"],"fits":true},
+ {"name":"word carried down whole","text":"GOOD MORNING","lengths":[8,16],"rows":["GOOD","MORNING"],"fits":true},
+ {"name":"row too short for the word stays blank","text":"CONGRATULATIONS","lengths":[8,16],"rows":["","CONGRATULATIONS"],"fits":true},
+ {"name":"word longer than the longest row is cut","text":"ABCDEFGHIJKLMNOPQRST","lengths":[8,16],"rows":["ABCDEFGH","IJKLMNOPQRST"],"fits":true},
+ {"name":"spaces inside a row are kept","text":"A  B","lengths":[8],"rows":["A  B"],"fits":true},
+ {"name":"spaces at an automatic break are dropped","text":"TAKE THE   BINS","lengths":[8,16],"rows":["TAKE THE","BINS"],"fits":true},
+ {"name":"trailing spaces never overflow","text":"TAKE THE  ","lengths":[8],"rows":["TAKE THE"],"fits":true},
+ {"name":"trailing spaces are kept when they fit","text":"HI  \nTAKE THE  BINS  ","lengths":[8,8,16],"rows":["HI  ","TAKE THE","BINS  "],"fits":true},
+ {"name":"a line of spaces is kept","text":"  ","lengths":[4],"rows":["  "],"fits":true},
+ {"name":"degree sign counts as one","text":"72\u00b0F 65\u00b0F 10:42","lengths":[9,5],"rows":["72\u00b0F 65\u00b0F","10:42"],"fits":true},
+ {"name":"too long keeps the words that fit","text":"TAKE THE BINS OUT TONIGHT PLEASE","lengths":[8,16],"rows":["TAKE THE","BINS OUT TONIGHT"],"fits":false},
+ {"name":"too many lines","text":"A\nB\nC","lengths":[8,16],"rows":["A","B"],"fits":false},
+ {"name":"blank line between","text":"A\n\nB","lengths":[4,4,4],"rows":["A","","B"],"fits":true},
+ {"name":"no modules","text":"HI","lengths":[],"rows":[],"fits":false},
+ {"name":"empty text","text":"","lengths":[8,16],"rows":["",""],"fits":true}
+]

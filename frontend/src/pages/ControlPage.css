@@ -21,15 +21,20 @@
   display: block;
 }
 
-.mode-pill {
-  font-family: 'Courier New', Courier, monospace;
-  font-size: 0.75rem;
-  padding: 3px 10px;
-  border: 1px solid #f0a500;
-  border-radius: 999px;
-  color: #f0a500;
-  text-transform: uppercase;
+.page-icons { display: flex; gap: 6px; }
+.page-icons a {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  color: #888;
+  text-decoration: none;
+  border: 1px solid #444;
+  border-radius: 8px;
 }
+.page-icons a:hover, .page-icons a:focus-visible { border-color: #f0a500; color: #f0a500; }
 
 .display-card {
   background: #1c1c1c;
@@ -58,7 +63,15 @@
    (the field people actually type in) full-width on the second. The DOM order
    stays name, template, alignment, DEL so tabbing reads naturally. */
 .layout-row { flex-wrap: wrap; }
-.layout-row > input:nth-child(2) { order: 1; flex: 1 1 100%; }
+.layout-row > .template-field { order: 1; flex: 1 1 100%; min-width: 0; }
+.layout-preview { order: 2; flex: 1 1 100%; min-width: 0; }
+.layout-preview .sfd-grid { padding: 4px 0 8px; }
+.layout-preview-note {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.75rem;
+  color: #f0a500;
+  margin-bottom: 8px;
+}
 
 .field-label {
   font-family: 'Courier New', Courier, monospace;
@@ -69,7 +82,7 @@
   letter-spacing: 0.05em;
 }
 
-input[type=text], input[type=password], input[type=number], input[type=date], input[type=time] {
+input[type=text], input[type=password], input[type=number], input[type=date], input[type=time], .layout-template {
   flex: 1;
   min-width: 0; /* let flex rows shrink the input instead of overflowing the card */
   background: #111;
@@ -83,7 +96,7 @@ input[type=text], input[type=password], input[type=number], input[type=date], in
   color-scheme: dark;
 }
 
-input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, input[type=date]:focus, input[type=time]:focus,
+input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, input[type=date]:focus, input[type=time]:focus, .layout-template:focus,
 select:focus {
   border-color: #f0a500;
 }
@@ -122,12 +135,72 @@ select {
 .btn:disabled { border-color: #444; color: #444; cursor: default; }
 .btn:disabled:hover { background: transparent; color: #444; }
 
-.mode-buttons {
+.line-picker {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
 }
+.line-picker .field-label { margin-bottom: 0; }
+
+/* Control page: the display, its "show on" buttons and Ask Claude. */
+.live-card { padding: 4px 0 16px; }
+.live-display { position: relative; padding: 0 26px; }
+.live-display .flap-input-note { text-align: center; color: #888; margin: 0; }
+/* One cell per row of flaps, in the margin right of them. */
+.line-clears {
+  position: absolute;
+  top: 16px;
+  bottom: calc(16px + 0.75rem * 1.4);
+  right: 0;
+  width: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.line-clears > div { flex: 1; display: flex; }
+.line-clears button {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #888;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.line-clears button:hover { color: #f0a500; }
+
+/* Same height with the buttons or the status, so nothing jumps. */
+.live-slot {
+  min-height: 48px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.live-slot .status-line { margin: 0; overflow-wrap: anywhere; }
+.scope { display: flex; flex-wrap: wrap; justify-content: center; }
+.scope button {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.85rem;
+  padding: 9px 14px;
+  border: 1px solid #444;
+  background: transparent;
+  color: #aaa;
+  cursor: pointer;
+}
+.scope button:first-child { border-radius: 8px 0 0 8px; }
+.scope button:last-child { border-radius: 0 8px 8px 0; }
+.scope button + button { margin-left: -1px; }
+.scope button.on { background: #f0a500; border-color: #f0a500; color: #111; font-weight: 700; }
+.scope button:disabled { color: #555; cursor: default; }
+.ask-row { margin: 6px 16px 0; }
+.live-card > .char-count { margin: 6px 16px 0; }
+
+.layout-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.layout-bar label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.layout-bar .field-label { margin: 0; }
 
 .setup-link {
   font-family: 'Courier New', Courier, monospace;
@@ -257,6 +330,16 @@ select {
   border-bottom: 1px solid #333;
 }
 .reminder-item:last-child { border-bottom: none; }
+.mode-pill {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  border: 1px solid #f0a500;
+  border-radius: 999px;
+  color: #f0a500;
+  text-transform: uppercase;
+}
+
 .reminder-item-text { min-width: 0; overflow-wrap: anywhere; }
 .reminder-item-meta { font-size: 0.8em; opacity: 0.7; margin-top: 2px; }
 
@@ -323,3 +406,27 @@ select {
 .claude-error {
   color: #ff8888;
 }
+
+.layout-template { resize: none; line-height: 1.4; }
+
+/* The text box and its line return marks, in the same grid cell. */
+.template-field { display: grid; }
+.template-field > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.template-marks {
+  min-height: calc(var(--rows) * 1.4em + 22px); /* + padding and border */
+  background: none;
+  border-color: transparent;
+  color: transparent;
+  pointer-events: none;
+}
+.layout-template:focus + .template-marks { border-color: transparent; }
+/* Takes no room, or a line that just fits would wrap in the copy only. */
+.template-marks span { position: absolute; color: #f0a500; }

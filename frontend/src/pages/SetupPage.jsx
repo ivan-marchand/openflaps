@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'preact/hooks'
+import { SplitFlapDisplay } from '../components/SplitFlapDisplay'
 import { api } from '../api'
+import { previewTemplate } from '../template'
 import './ControlPage.css'
 
 function formatOffset(seconds) {
@@ -26,6 +28,48 @@ function MiniFlaps({ text }) {
     <span class="mini-flaps" aria-label={text}>
       {[...text].map((c, i) => <span key={i} class="mini-flap">{c === ' ' ? '\u00a0' : c}</span>)}
     </span>
+  )
+}
+
+// The template's text box, with a ↵ at each line return, so it isn't mistaken for
+// a long line wrapping in the box. The marks are drawn on a copy of the text
+// laid over the field: they are never part of the template. The copy also gives
+// the box its height, so nothing scrolls and the two stay aligned.
+function TemplateField({ rows, value, onInput }) {
+  return (
+    <div class="template-field">
+      <textarea
+        class="layout-template"
+        rows={1}
+        aria-label="Template"
+        spellcheck={false}
+        placeholder="{hours:02}{minutes:02}"
+        value={value}
+        onInput={e => onInput(e.target.value)}
+      />
+      <div class="layout-template template-marks" style={{ '--rows': rows }} aria-hidden="true">
+        {value.split('\n').map((line, i) => (
+          <>{i > 0 && <><span>↵</span>{'\n'}</>}{line}</>
+        ))}
+        {'\u200b' /* gives a last empty line its height */}
+      </div>
+    </div>
+  )
+}
+
+// The template as it would show on the flaps, with current values.
+function TemplatePreview({ template, fields, rows, rowAlign, align }) {
+  if (!template || fields.length === 0 || rows.length === 0) return null
+  const { text, fits, missing, error } = previewTemplate(template, fields, rows.map(r => r.length), align)
+  const notes = error ? [error] : [
+    missing === 'sensor' && 'Needs the indoor sensor, not found when the Pico started: hidden on the Control page.',
+    !fits && "Doesn't fit your display: hidden on the Control page.",
+  ].filter(Boolean)
+  return (
+    <div class="layout-preview">
+      {!error && <SplitFlapDisplay text={text} rows={rows} align={rowAlign} />}
+      {notes.map(note => <div key={note} class="layout-preview-note">{note}</div>)}
+    </div>
   )
 }
 
@@ -76,6 +120,8 @@ export function SetupPage() {
   const [refreshInterval, setRefreshInterval] = useState('')
   const [refreshChoices, setRefreshChoices] = useState([])
   const [charPerRow, setCharPerRow] = useState('')
+  const [rowAlign, setRowAlign] = useState('right')
+  const [display, setDisplay] = useState({ rows: [], row_align: 'right' })  // as saved on the Pico
   const [moduleCount, setModuleCount] = useState(null)
   const [layoutRows, setLayoutRows] = useState([])
   const [activeLayout, setActiveLayout] = useState('')
@@ -102,7 +148,9 @@ export function SetupPage() {
       setRefreshChoices(data.choices || [])
     }).catch(() => {})
     api.getLayout().then(data => {
+      setDisplay(data)
       setCharPerRow(data.char_per_row > 0 ? String(data.char_per_row) : '')
+      setRowAlign(data.row_align || 'right')
       setModuleCount(data.module_count ?? null)
     }).catch(() => {})
     api.getLayouts().then(data => {
@@ -201,8 +249,9 @@ export function SetupPage() {
     if (value !== -1 && (!value || value < 1)) return
     setBusy(true)
     try {
-      const r = await api.saveLayout(value)
-      setStatus(r.ok ? 'Layout saved.' : r.error || 'Error.')
+      const r = await api.saveLayout({ char_per_row: value, row_align: rowAlign })
+      setStatus(r.ok ? 'Rows saved.' : r.error || 'Error.')
+      if (r.ok) setDisplay(await api.getLayout())
     } finally { setBusy(false) }
   }
 
@@ -374,8 +423,9 @@ export function SetupPage() {
       </div>
 
       <div class="display-card" style="margin-bottom:12px;">
-        <div class="field-label">Characters per Row{moduleCount != null ? ` (${moduleCount} modules detected)` : ''}</div>
+        <div class="field-label">Rows{moduleCount != null ? ` (${moduleCount} modules detected)` : ''}</div>
         <form onSubmit={saveLayout}>
+          <div class="field-label">Characters per row</div>
           <input
             type="number"
             min="1"
@@ -385,7 +435,16 @@ export function SetupPage() {
             style="margin-bottom:8px;"
           />
           <div style="margin-bottom:10px;font-size:0.85em;opacity:0.7;">
-            Leave blank for a single row spanning all modules. Set a value to wrap text onto a new physical row of modules after that many characters.
+            Leave blank for a single row spanning all modules.
+          </div>
+          <div class="field-label">Short row position</div>
+          <select value={rowAlign} onInput={e => setRowAlign(e.target.value)} style="width:100%;margin-bottom:8px;">
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
+          <div style="margin-bottom:10px;font-size:0.85em;opacity:0.7;">
+            Extra modules form a new row on top. If that row is shorter, choose where it sits.
           </div>
           <button class="btn" type="submit" disabled={busy}>SAVE</button>
         </form>
@@ -402,11 +461,10 @@ export function SetupPage() {
                 value={row.name}
                 onInput={e => updateLayoutRow(i, 'name', e.target.value)}
               />
-              <input
-                type="text"
-                placeholder="{hours:02}{minutes:02}"
+              <TemplateField
+                rows={Math.max(1, display.rows?.length ?? 1)}
                 value={row.template}
-                onInput={e => updateLayoutRow(i, 'template', e.target.value)}
+                onInput={template => updateLayoutRow(i, 'template', template)}
               />
               <select
                 value={row.align || 'left'}
@@ -418,6 +476,13 @@ export function SetupPage() {
                 <option value="right">Right</option>
               </select>
               <button type="button" class="btn" disabled={layoutRows.length <= 1} onClick={() => removeLayoutRow(i)}>DEL</button>
+              <TemplatePreview
+                template={row.template}
+                fields={layoutFields}
+                rows={display.rows ?? []}
+                rowAlign={display.row_align}
+                align={row.align || 'left'}
+              />
             </div>
           ))}
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
@@ -426,6 +491,7 @@ export function SetupPage() {
           </div>
           <div style="margin-bottom:10px;font-size:0.85em;opacity:0.7;">
             Use {'{field}'} for natural width, {'{field:N}'} to space-pad/truncate, {'{field:0N}'} to zero-pad/truncate.
+            Text fills the rows from the top and wraps by itself; press Enter to start the next row.
             Alignment positions the text within each display row when it is shorter than the row.
           </div>
           <FieldReference fields={layoutFields} />
@@ -442,7 +508,7 @@ export function SetupPage() {
             style="margin-bottom:10px;"
           />
           <div style="margin-bottom:10px;font-size:0.85em;opacity:0.7;">
-            Upload a zip of the built firmware (main.py, tz.py, index.html, setup.html, assets/index.js, assets/index.css). The device unpacks it onto flash and reboots.
+            Upload a zip of the built firmware (main.py, app.mpy, tz.mpy, rows.mpy, layout.mpy, reminders.mpy, bme280.mpy, refresh.mpy, dispatch.mpy, index.html, favicon.svg, setup.html, assets/index.js, assets/index.css) with a manifest.json listing them. Leaving one out can stop the device from starting. The device unpacks it onto flash and reboots.
           </div>
           <button class="btn" type="submit" disabled={busy || !firmwareFile}>UPLOAD &amp; REBOOT</button>
         </form>

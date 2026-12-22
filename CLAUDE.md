@@ -34,6 +34,7 @@ tools/                # Python utilities: character flap 3MF generator, assembly
 cd frontend
 npm run dev      # local dev server — API calls fail without Pico connected
 npm run build    # builds to frontend/dist/
+npm test         # node --test: the pure modules (rows.js, liveText.js, template.js)
 ```
 
 After building, copy assets to firmware:
@@ -48,20 +49,43 @@ cp frontend/dist/assets/index.css firmware/pico/assets/index.css
 already in `firmware/pico/` — so run `npm run build` first or the device gets stale UI assets.
 
 **Hash routing:**
-- `/#/` — ControlPage (set text, change mode)
+- `/#/` — ControlPage (type on the display, ask Claude, pick a layout)
 - `/#/setup` — SetupPage (timezone, weather location, Claude API key, WiFi)
 - `/#/modules` — ModulesPage (calibrate I2C modules)
 - `/#/reminders` — RemindersPage (schedule reminders)
+
+**Typing on the flaps** (`components/FlapInput.jsx`): text and reminders are typed on flaps shaped
+like the display, so there is no character count anywhere. An invisible `<textarea>` over the flaps
+keeps the focus (phone keyboards, paste, screen readers); the flaps, cursor and selection are drawn
+from it. While a phone keyboard is composing a word, the field keeps its raw text (`draft`) and is only
+cleaned up on `compositionend`. On a full display, a letter typed at the cursor pushes the rest along and what no longer fits falls off the end;
+"The display is full" only shows when there's nothing after the cursor to push off. The editing rules are pure functions in `src/rows.js` (`acceptEdit()`, `caretCell()`,
+`indexAt()`, `sanitize()`). Its `CHARSET` must match `DISPLAY_CHARSET` in `app.py`.
+
+**Live typing** (`src/liveText.js`). The Control page shows the display once, and it's also the text field:
+tapping a line types over it, straight to the flaps, with no SEND button and no line to select. The line keeps
+showing the layout until the first letter. `startEdit()` picks what a tap edits (that line's text, or the
+full-screen text as a whole), `typedLines()` turns an edit into one `{line, text}` per changed line: text that
+outgrows its line flows onto the ones below, and what they showed comes back when it shrinks again.
+`applyTyped()` updates the page without waiting for the Pico; polls sent before the last change are ignored.
+`typeQueue()` sends one request at a time, each with a line's whole text, so keystrokes can't arrive out of order
+and only the newest text per line is sent. Only Ask Claude has Line / Full screen buttons, for the answer.
+
+**Template preview** (`src/template.js`): SetupPage's Layouts card edits templates in a multi-line box
+and shows each one on flaps. `TemplateField` draws a ↵ at each line return on a copy of the text laid over the
+box, so the marks are never saved. `previewTemplate()` follows `split_rows()`, `render()` and `align_row()`
+in `layout.py`, using the widths and example values from `GET /api/layout_fields`.
+Under the preview, it says why the Control page hides a layout: it doesn't fit, or it needs the indoor sensor.
 
 **Frontend API client** (`frontend/src/api.js`):
 
 | Call | Endpoint |
 |---|---|
 | `api.state()` | `GET /api/state` |
-| `api.setText(text)` | `POST /api/text` |
+| `api.typeText({ text, line })` | `POST /api/type` |
 | `api.setMode(mode, layoutName)` | `POST /api/mode` |
 | `api.home()` | `POST /api/home` |
-| `api.askClaude(prompt)` | `POST /api/claude` |
+| `api.askClaude(prompt, line)` | `POST /api/claude` |
 | `api.saveWifi(ssid, pw)` | `POST /api/setup/wifi` |
 | `api.saveApiKey(key)` | `POST /api/setup/apikey` |
 | `api.getTimezone()` | `GET /api/timezone` |
@@ -79,7 +103,7 @@ already in `firmware/pico/` — so run `npm run build` first or the device gets 
 | `api.getMaxConcurrentModules()` | `GET /api/max_concurrent_modules` |
 | `api.setMaxConcurrentModules(maxConcurrent)` | `POST /api/setup/max_concurrent_modules` |
 | `api.getLayout()` | `GET /api/layout` |
-| `api.saveLayout(charPerRow)` | `POST /api/setup/layout` |
+| `api.saveLayout({ char_per_row, row_align, reminder_line })` | `POST /api/setup/layout` |
 | `api.getLayouts()` | `GET /api/layouts` |
 | `api.saveLayouts(layouts, activeLayout)` | `POST /api/layouts` |
 | `api.getLayoutFields()` | `GET /api/layout_fields` |
@@ -92,10 +116,12 @@ already in `firmware/pico/` — so run `npm run build` first or the device gets 
 ## Key Files
 
 - `firmware/pico/app.py` — Main Pico controller (HTTP server, I2C master, display logic). Shipped precompiled as `app.mpy` (see Deploying to Pico)
-- `firmware/pico/main.py` — Boot stub: just `import app`
-- `firmware/pico/layout.py` — Layout template engine: field registry, `parse_template()`, `render()`, `required_width()`, `uses_weather()`, `available()`, `field_catalog()` (see Display Modes below)
+- `firmware/pico/main.py` — Boot stub: removes any `.py` that has a `.mpy` next to it, then `import app`
+- `firmware/pico/rows.py` — Pure row geometry and text placement: `geometry()` (row lengths, top first), `wrap()` (word wrapping, mirrored by `frontend/src/rows.js`), `place()`, `fit_words()`; host-tested in `firmware/pico/test/`
+- `firmware/pico/layout.py` — Layout template engine: field registry, `parse_template()`, `split_rows()`, `render()`, `align_row()`, `required_width()`, `uses_weather()`, `available()`, `field_catalog()` (see Display Modes below)
 - `firmware/pico/reminders.py` — Pure reminder scheduling (calendar maths on local epoch seconds, `latest_occurrence()`, `next_occurrence()`, `active()`, `finished()`, `validate()`); host-tested in `firmware/pico/test/`
 - `firmware/pico/refresh.py` — Clock-aligned refresh schedule and 2 h expiry for weather/sensor readings (`slot()`, `Source`); host-tested in `firmware/pico/test/`
+- `firmware/pico/dispatch.py` — `Dispatcher.settle()`: moves the flaps to the wanted content, a few modules at a time, and redirects them when it changes on the way; host-tested in `firmware/pico/test/`
 - `firmware/pico/bme280.py` — BME280 indoor sensor driver (I2C1, GP2/GP3); pure compensation functions + `BME280(i2c).read()`; host-tested in `firmware/pico/test/`
 - `firmware/pico/tz.py` — Timezone table with DST rules (~35 zones), `get_offset()`, `zone_list()`. Rule hours are local wall-clock time (in the offset before the change); transitions use `reminders.py`'s calendar maths, not `time.mktime()`; host-tested in `firmware/pico/test/`
 - `firmware/pico/deploy.sh` — Deploys all firmware files to Pico via `mpremote` (USB) or `POST /api/firmware/update` (`--ota [host]`)
@@ -112,7 +138,7 @@ Config is stored in JSON files on Pico flash — all are gitignored:
 - `location_config.json` — `{"lat": 51.5074, "lon": -0.1278}` — weather location in decimal degrees (lat in [-90, 90], lon in [-180, 180]), set via SetupPage's "Weather Location" card (`POST /api/setup/location`). Deliberately not hardcoded in the repo. When absent, `get_weather()` falls back to an approximate location from the public IP (`detect_location()`, ip-api.com's free plain-HTTP endpoint), looked up once per boot and kept in memory only (`detected_location`, never saved; retried on the next weather refresh if it fails — weather fields show dashes meanwhile). `GET /api/location` returns the effective `lat`/`lon` plus `source` (`"saved"`, `"detected"` or `null`). The card's DETECT button calls `POST /api/location/detect`, which returns a fresh lookup without saving it, so the user reviews it before pressing Save. Saving a new location resets `last_weather_update` so the next tick refetches.
 - `refresh_config.json` — `{"interval_min": 15}` — minutes between outdoor weather and indoor sensor reads, one of `refresh.INTERVALS` (1/5/10/15/30/60, default 15). Set via SetupPage's "Weather & Sensor Refresh" card (`POST /api/setup/refresh_interval`; `GET /api/refresh_interval` also returns the `choices`). Saving it re-reads both sources on the next tick.
 - `max_concurrent_modules_config.json` — `{"max_concurrent": 4}` — max modules allowed to move simultaneously. Renamed from `energy_config.json`; `load_max_concurrent()` migrates an existing device's old file to the new name on first boot after the rename, then deletes the old one.
-- `layout_config.json` — `{"char_per_row": -1, "layouts": [{"name": "Clock", "template": "{hours:02}{minutes:02}", "align": "left"}], "active_layout": "Clock"}` — `char_per_row`: modules per physical row (`-1` = single row spanning every detected module); `layouts`: the named template catalog (always ≥1 entry; `align` is `left`/`center`/`right`, and a missing or unrecognized value means `left`); `active_layout`: which one is currently live (always names an entry in `layouts`)
+- `layout_config.json` — `{"char_per_row": -1, "row_align": "right", "reminder_line": 0, "layouts": [{"name": "Clock", "template": "{hours:02}{minutes:02}", "align": "left"}], "active_layout": "Clock"}` — `char_per_row`: modules per physical row (`-1` = single row spanning every detected module); `row_align`: where a shorter top row physically sits (`left`/`center`/`right`, default `right`; only affects the preview and the reported offsets); `reminder_line`: the line every reminder shows on (`0`, the default, is the full screen); `layouts`: the named template catalog (always ≥1 entry; `align` is `left`/`center`/`right`, and a missing or unrecognized value means `left`); `active_layout`: which one is currently live (always names an entry in `layouts`)
 - `reminders_config.json` — `{"reminders": [{"id": "r3", "text": "DR APPT 10AM", "repeat": "once", "start_date": "2026-09-30", "time": "09:30", "duration": 45, "expires": null, "dismissed": null}], "next_id": 4}` — scheduled reminders (max 20). `repeat` is `once`/`daily`/`weekly` (+ `weekdays`, 0 = Mon)/`monthly`/`yearly`; times are device-local; `duration` minutes or `null` (until dismissed / next occurrence / expiry); `expires` `YYYY-MM-DD HH:MM` or `null`; `dismissed` is Pico-internal (the dismissed occurrence's start). Finished reminders (expired, or a `once` that ended/was dismissed) are deleted automatically.
 
 Constants in `app.py`:
@@ -153,7 +179,7 @@ Any new route or background task must preserve these invariants:
   can't interleave with anything and don't need the lock.
 - **The lock is non-reentrant.** Never acquire it from code that may already
   hold it in the same task — in particular, do not add an acquisition inside
-  `get_module_addresses()` itself, since `print_string()` calls it from within
+  `get_module_addresses()` itself, since `refresh_display()` calls it from within
   its own locked section. Lock the external call sites instead.
 - **Never hold it across a slow or unbounded wait**, especially a network call
   (`call_claude()`, `get_weather()`). Acquire it around the actual
@@ -174,13 +200,13 @@ Any new route or background task must preserve these invariants:
 |---|---|---|
 | `MODE_LAYOUT` | `"layout"` | Renders the active named layout's template, auto-updating (time/date fields every minute, weather/sensor on the clock-aligned refresh interval) |
 | `MODE_TEXT` | `"text"` | Shows user text or Claude response, static |
-| `MODE_REMINDER` | `"reminder"` | A scheduled reminder is showing (set by `evaluate_reminders()`); restores the previous mode/text when it ends |
+| `MODE_REMINDER` | `"reminder"` | A reminder has taken the full screen; the base underneath comes back when it ends. Only reported by `GET /api/state`, never stored in `mode` |
 
 `MODE_LAYOUT` replaced the old fixed `MODE_TIME`/`MODE_TEMP` modes with a
 user-configurable template system. A **layout** is a `{name, template}`
 pair (SetupPage's "Layouts" card manages the catalog; ControlPage's
 dropdown picks which one is live — see `layout_config.json` above).
-`app.py`'s `render_active_layout()` computes the current
+`app.py`'s `refresh_display()` computes the current
 timezone-adjusted `time.localtime()` tuple and the last-known outdoor
 weather dict (`get_weather()`, one open-meteo `current=` request), then calls `layout.render()` to produce the display string
 and per-character energize mask; `tick()` calls it whenever the minute
@@ -278,6 +304,7 @@ that decides which field sources exist on this device (`time`, `weather`, plus
 `GET /api/layout_fields` returns `layout.field_catalog()`: every template
 field in display order (`layout.FIELD_NAMES`, an explicit tuple because
 MicroPython dicts aren't ordered) with `source`, `min_width`, `max_width`,
+`widths` (the only widths allowed, or `null`), `zero_pad` (whether it can be zero-padded),
 `available`, and an `example` rendered at natural width from current data.
 The example is dashes when that data is missing, and `null` when the field
 is unavailable. Weather and the sensor are normally read only while a layout
@@ -288,15 +315,20 @@ this endpoint instead of hardcoding it. The reference shows each example as
 miniature flaps, says "no data yet" for dashes, and adds a group note when
 the sensor is missing.
 
-A width below a field's minimum, a zero-pad flag on `ampm`/`weekday`, or
+A width below a field's minimum or above `MAX_WIDTH` (120), a zero-pad flag on `ampm`/`weekday`, or
 a `year` width other than 2/4 are all rejected at save time (`POST
-/api/layouts`) with a descriptive error.
+/api/layouts`) with a descriptive error. `parseWidth()` in `template.js` makes the same checks for the preview.
 
-`layout.required_width(tokens)` computes the max characters a template
-could render to (explicit widths, or a field's max-natural-width when
-omitted); `GET /api/layouts` returns it per layout, and ControlPage's
-dropdown hides any layout whose `required_width` exceeds the detected
-`module_count` — display-only filtering, not enforced at save time.
+`layout.split_rows(tokens, lengths)` divides a template over the display's
+rows with the same wrapping rules as text (see Rows below), except that the
+breaks come from each field's **maximum** width, so a layout doesn't jump
+between rows when a value gets shorter or longer, and a field (with anything
+attached to it) is never split. It also returns whether the template fits:
+`GET /api/layouts` reports that as `fits`, and ControlPage's dropdown hides
+layouts that don't. That's display-only filtering, not enforced at save time;
+an active layout that doesn't fit puts its lines on successive rows, cut at
+the row's edge. `required_width` (the total worst-case length) is still
+returned per layout.
 
 If the outdoor weather has never been successfully fetched, or the last
 good reading is more than 2 h old, every weather field renders as dashes
@@ -309,42 +341,47 @@ way.
 **Alignment.** Each layout has an `align` of `left` (default), `center` or
 `right`, set per layout on SetupPage's "Layouts" card and via the
 `align` key on `POST /api/layouts` (an unrecognized value is rejected at
-save time). It positions the rendered text within each physical row when the
-text is shorter than the row, so a layout keeps its position on displays of
-different sizes without hand-padding the template. `render_active_layout()`
-does it under `mutation_lock`, after `layout.render()` and before dispatch:
-it reads the live module count, builds the physical row sizes with
-`row_lengths_for()` (the same `char_per_row` split `print_string()` uses), and
-calls `layout.align_rows()`, which hard-wraps the text into row-sized chunks
-and aligns each chunk in its row. A chunk that already fills its row is
-untouched, so a 2-row text aligns its short last chunk; centering an odd gap
-puts the extra space on the right; the `keep_energized` mask shifts with the
-text. `last_text` (and so the UI preview) is set to the aligned text. Natural
-width fields (`{hours12}`, `{day}`) are what make alignment visible, since a
-field padded with `{field:N}` already fills its width with spaces. Only layouts
-are aligned; text set by the user, Claude responses and other static text stay
-left-aligned.
+save time). It positions each rendered row's text within its physical row
+(`layout.align_row()`); centering an odd gap puts the extra space on the
+right, and the `keep_energized` mask shifts with the text. Natural width
+fields (`{hours12}`, `{day}`) are what make alignment visible, since a field
+padded with `{field:N}` already fills its width with spaces. Only layouts are
+aligned; text set by the user, Claude responses and reminders are always
+left-aligned in their row. Not to be confused with `row_align`, which says
+where a short row physically sits.
 
-**Reminders.** `tick()` calls `evaluate_reminders()` once per minute, when the minute changes (immediately when `reminders_dirty`) — reminder times, durations and expiries are whole minutes, so every start/end lands on a minute boundary — only after the first successful NTP sync. It is stateless: `reminders.active()` picks the active reminder whose occurrence started most recently, so overlapping reminders fall back naturally. Entering `MODE_REMINDER` snapshots `(mode, last_text)` into `pre_reminder`; when nothing is active any more the snapshot is restored (text re-dispatched, or `minutes = None` so the layout re-renders). `POST /api/text`, `/api/mode` and `/api/claude` call `dismiss_showing_reminders()` first, which dismisses every active occurrence so the user's explicit action wins. Reminder text is static and left-aligned, like `MODE_TEXT`. All reminder times use `reminders.to_ts()` on `time.localtime()` fields rather than `time.mktime()`, whose epoch differs between MicroPython and CPython. When a Claude request fails, `POST /api/claude` leaves the display (and any showing reminder) untouched and returns an error instead (see Claude API Integration). A reminder that fires while a Claude request is in flight is dismissed once the request succeeds and the response arrives (the explicit action wins).
+**Reminders.** `tick()` calls `evaluate_reminders()` once per minute, when the minute changes (immediately when `reminders_dirty`) — reminder times, durations and expiries are whole minutes, so every start/end lands on a minute boundary — only after the first successful NTP sync. It is stateless: `reminders.active()` picks the active reminder whose occurrence started most recently, so overlapping reminders fall back naturally. The result goes in `shown_reminder`; the base (`mode`, `base_text`) is never overwritten, so it simply reappears when nothing is active any more. New content dismisses a showing reminder only if it covers it (`dismiss_showing_reminders(line)`, `rows.replaces()`): full-screen text always does, text on a line does if the reminder is on that line or full screen, and switching layouts does if it is full screen. Dismissing covers every active occurrence, so another one doesn't pop up in its place. Reminder text is static and left-aligned. All reminder times use `reminders.to_ts()` on `time.localtime()` fields rather than `time.mktime()`, whose epoch differs between MicroPython and CPython. When a Claude request fails, `POST /api/claude` leaves the display (and any showing reminder) untouched and returns an error instead (see Claude API Integration). A reminder that fires while a Claude request is in flight is dismissed once the request succeeds and the response arrives (the explicit action wins).
 
-Display width is auto-detected: `get_module_addresses()` walks `i2c.scan()` results from `BASE_ADDR` upward to find the contiguous module count (also returned as `module_count` by `GET /api/state` / `GET /api/layout`, and used to size the frontend's text input and Claude's target length — nothing is hardcoded to 4 characters anymore). `print_string(s)` left-aligns/hard-wraps `s` to that count, then reverses each row before assigning to addresses in increasing order, since modules are wired right-to-left within a row (`BASE_ADDR` is the rightmost character of the first row). Modules are dispatched leftmost (highest address) first, like natural left-to-right writing.
+**Rows.** Display width is auto-detected: `get_module_addresses()` walks `i2c.scan()` results from `BASE_ADDR` upward to find the contiguous module count (also returned as `module_count` by `GET /api/state` / `GET /api/layout`; nothing is hardcoded). `char_per_row` splits those modules into physical rows; `-1` (default) keeps one row. **Line 1 is the top row.** The bottom row holds the lowest addresses and is always full; modules added later form the row above it, the only one that can be shorter. Both endpoints describe the result as `rows: [{"line", "length", "offset"}]`, top first, where `offset` is the number of empty columns left of the row given `row_align`. 24 modules at 16 per row, right-aligned, is 8 characters (offset 8) over 16 (offset 0).
 
-`char_per_row` (see `layout_config.json` above) splits the auto-detected modules into physical rows of that many characters each (last row may be shorter); `-1` (default) keeps everything on one row. Text wraps onto the next row every `char_per_row` characters — a hard wrap, no word-breaking. Rows stay in address order (row 0 = lowest addresses); each row is independently reversed for its own right-to-left wiring. The frontend's `SplitFlapDisplay` mirrors this exact wrapping so the on-screen preview matches the physical layout.
+`dispatcher.settle()` (`dispatch.py`) takes the whole display in reading order, already laid out. Modules are chained right to left and then upward, so reading order is simply the highest address down to the lowest, however the rows are split. Modules are dispatched in that order, like natural writing.
 
-`print_string()` also skips re-sending a `D` command to any module whose target `(char, keep_energized)` hasn't changed since the last dispatch (tracked in the module-level `last_displayed_chars` cache). This matters because `request_char_index()` on the ATtiny always re-homes when coils are off, even if the target position equals the current one — so blindly resending an unchanged character to a de-energized module used to force a pointless re-home every time. `home_all()` clears the cache (homing invalidates any assumption about physical position), and `POST /api/modules/power_down` evicts just that module's entry (so a manually powered-down module isn't skipped next time even if its target char is unchanged).
+`refresh_display()` is the only way content reaches the flaps after boot: it refreshes weather/sensor readings if the visible layout needs them (outside the lock), then under `mutation_lock` reads the module count, builds every row from the current state (`mode`, `base_text`, `line_texts`, `shown_reminder`, combined by `rows.compose()`), sets `last_text` and dispatches. Change the state first, then call it; never call it with the lock held.
 
-A module that shows up after the Pico has already rendered (powered on later, or plugged in) is picked up by `update_led()`'s periodic bus recheck: it evicts the new address from `last_displayed_chars` and sets `redisplay_pending`, and the next `tick()` re-dispatches the current display (`render_active_layout()` in layout mode, `print_string(last_text)` in text mode). The cache makes that cheap — only the new modules get a `D`. Without it, a module that no longer homes itself at boot would sit unhomed and blank until the next render (up to a minute in layout mode, indefinitely in text mode).
+**Live typing** (`POST /api/type`, `{"text", "line"}`) sends the whole text typed so far. It changes the state, answers at once and leaves the moving to `tick()` (`redisplay_pending`). With an empty `text` the line text goes, or for the full screen the layout comes back; without a `text` key it's a `400`. Any route answers `400` to a body that was cut off. There is a single writer: `settle()` runs under `mutation_lock` until every flap is right, and reads the state again whenever `dispatcher.changed` is set, so it always works towards the newest text. A module that is still moving just gets a new `D` (the ATtiny accepts one while homing or moving). Anything that changes the content sets `dispatcher.changed` (`refresh_display()` does it), so flaps never finish old content first. `GET /api/state` also returns `base_text`, the full-screen text as typed (`null` under a layout), which the web UI edits. A reminder that comes due while someone is typing shows once the flaps stop.
+
+**Layers.** Each row shows the top one of: the reminder, then `line_texts`, then the base (the active layout, or full-screen text). A **line text** is text sent with `"line": n` to `POST /api/text`, `/api/type` or `/api/claude`: it covers only that row, the layout keeps updating on the others, and it stays until `POST /api/text/clear` (`{"line": n}`, or no line for all) or full-screen text. It must fit its row, can't contain `\n`, and isn't saved across reboots. In the API a line is a 1-based row number, and `0` or an omitted line is the full screen; on a one-row display line 1 is the full screen, and line texts left from when it had more rows aren't shown. Line numbers count from the top, so adding a row on top renumbers them.
+
+All reminders use the one `reminder_line` setting (`POST /api/setup/layout`, shown on RemindersPage); deliberately not a per-reminder choice, to keep setting one up simple. A reminder that is too long for that line, has several lines, or whose line no longer exists takes the full screen (`rows.reminder_target()`). `GET /api/state` returns `line_texts` and `reminder.line`.
+
+**ERASE** (`POST /api/home`) makes the base empty full-screen text: line texts go, a showing reminder is dismissed, and the display stays blank until new text, a layout choice or a reminder that comes due. Like any text it isn't saved, so a reboot brings the layout back.
+
+**Wrapping** (`rows.wrap()`). Text fills the rows from the top. `\n` starts a new row, and an empty line leaves one blank. Otherwise words move whole to the next row; spaces at an automatic break aren't shown (other spaces are kept, including trailing ones that fit, since they shift centered and right-aligned layouts), a row too short for the next word stays blank, and only a word longer than the longest row is cut. Text that doesn't fit is refused with a `400` (`rows.fit_error()`) by `POST /api/text` and `/api/reminders`. `frontend/src/rows.js` has the same function for the preview and the flap input; `firmware/pico/test/rows_cases.json` checks both, so change them together.
+
+`settle()` skips re-sending a `D` command to any module whose target `(char, keep_energized)` hasn't changed since the last dispatch (tracked in the module-level `last_displayed_chars` cache). This matters because `request_char_index()` on the ATtiny always re-homes when coils are off, even if the target position equals the current one — so blindly resending an unchanged character to a de-energized module used to force a pointless re-home every time. ERASE clears the cache so that every module re-homes, and `POST /api/modules/power_down` evicts just that module's entry (so a manually powered-down module isn't skipped next time even if its target char is unchanged).
+
+A module that shows up after the Pico has already rendered (powered on later, or plugged in) is picked up by `update_led()`'s periodic bus recheck: it evicts the new address from `last_displayed_chars` and sets `redisplay_pending`, and the next `tick()` redraws with `refresh_display()`. A module that leaves triggers the same redraw, since the rows change shape. The cache makes that cheap — only the new modules get a `D`. Without it, a module that no longer homes itself at boot would sit unhomed and blank until the next render (up to a minute in layout mode, indefinitely in text mode).
 
 ## Energy Saving
 
 - By default, each ATtiny84 de-energizes its stepper coils (`PowerManagedStepper.deactivate()`) as soon as it reaches its target position or finishes homing, so idle modules draw no holding current. Because the 28BYJ-48 has no absolute position sensor, de-energized coils mean the rotor can drift under load — so the next `D` (display character) command re-homes first if the coils are off, before moving to the new target.
 - The `D` command takes an optional `keep_energized` byte (see protocol table below) so a field that updates frequently (a template's `minutes` field — every 60s) can leave coils powered between updates and skip the re-home each time, since re-homing every minute would be slower, noisier, and wear the limit switch. `layout.render()` leaves it off (default) for every field except `minutes`, and for static text (`MODE_TEXT`, Claude responses) — anything that can sit idle for a long time (or between infrequent changes) benefits most from de-energizing.
-- Holding two coils continuously energized indefinitely is real, sustained heating — a 28BYJ-48 driven full-step (see `STEPPERH_SEQ` in `split_flap_controller.h`) always has two windings on at full current with no PWM current-limiting, so a clock-like layout can't just hold every digit energized forever. `print_string()`'s `keep_energized` parameter accepts a list/tuple (one bool per character, in `s`'s natural order) as well as a plain bool. `layout.render()` only holds the **last rendered character of a `minutes` field** — the one digit that changes on every single update, always the ones digit regardless of the field's width/padding style — and even that gets a rest once every 10 minutes, right when it reaches `'9'` rather than `'0'`. Every other field/character (hours, date fields, weather, etc.) is left at `False` and just de-energizes/re-homes normally like any other infrequent update. A template that omits `minutes` entirely gets no special-cased hold at all.
+- Holding two coils continuously energized indefinitely is real, sustained heating — a 28BYJ-48 driven full-step (see `STEPPERH_SEQ` in `split_flap_controller.h`) always has two windings on at full current with no PWM current-limiting, so a clock-like layout can't just hold every digit energized forever. The flags next to the text are one `keep_energized` bool per character, in reading order. `layout.render()` only holds the **last rendered character of a `minutes` field** — the one digit that changes on every single update, always the ones digit regardless of the field's width/padding style — and even that gets a rest once every 10 minutes, right when it reaches `'9'` rather than `'0'`. Every other field/character (hours, date fields, weather, etc.) is left at `False` and just de-energizes/re-homes normally like any other infrequent update. A template that omits `minutes` entirely gets no special-cased hold at all.
 - The rest lands on `'9'`, not `'0'`, because of where the home/limit-switch reference sits relative to `char_set`'s digit order: resting at `'9'` means the next forced re-home (`'9'`→`'0'`) retraces the same ~36-step sweep a direct move would take anyway (9 steps back to the switch + 27 more to `'0'`), so it costs nothing extra. Resting at `'0'` instead would mean the *following* update (`'0'`→`'1'`, normally a single step) pays for a 46-step round trip instead (18 back to the switch, 28 forward to `'1'`) — a wasted detour purely from choosing the wrong digit to rest on.
 - A `P` command explicitly de-energizes a module's coils on demand (no-op while it's busy); reachable from the Pico/UI via `POST /api/modules/power_down`.
 - Each module's live `energized` state is included in `GET /api/modules`, so the number of currently-energized modules can be used as a rough live estimate of holding-current draw. The ModulesPage shows it per module with a "PWR OFF" button.
-- The Pico limits how many modules are allowed to move at the same time, capping peak current draw across the bus. `dispatch_throttled()` sends up to `max_concurrent_modules` commands at a time, then polls each module's status byte (byte 3) and starts the next queued one as slots free up. A module counts as busy only while it reports status `1`; any fault code (`2` or higher, including codes a future firmware may add) frees its slot, so one stuck module can't hold `mutation_lock` forever. `is_module_busy()` prints a log line when a module reports a fault. Both `print_string()` (`D`) and `home_all()` (`I`) go through it — **any new command that starts a move or a homing run must too.**
-- **The ATtiny never homes on its own at boot.** Every module powering on together would otherwise home at the same time, bypassing that limit before the Pico is even up. A booted module sits de-energized and unhomed (`setup()` ends with `controller.power_down()`, not `initialize()`), and its first `D` re-homes it first because the coils are off — so the Pico's first render at startup brings the whole display up in throttled batches. That render always happens: `mode` starts as `MODE_LAYOUT`, `minutes` starts as `None` (forcing a render on the first tick), and a missing/invalid layout config falls back to the default `Clock`. Text shorter than the display is space-padded, and a `D ' '` homes a module like any other character. Until then a module simply holds the flap it last showed. Only a pairing-mode long press or an explicit `I` homes a module outside the Pico's throttled dispatch, and both are deliberate, one module at a time (`I` from `home_all()` is throttled).
+- The Pico limits how many modules are allowed to move at the same time, capping peak current draw across the bus. `Dispatcher.settle()` sends up to `max_concurrent_modules` commands at a time, then polls each module's status byte (byte 3) and starts the next queued one as slots free up. A module counts as busy only while it reports status `1`; any fault code (`2` or higher, including codes a future firmware may add) frees its slot, so one stuck module can't hold `mutation_lock` forever. `is_module_busy()` prints a log line when a module reports a fault. All `D` commands go through it — **any new command that starts a move or a homing run must too.**
+- **The ATtiny never homes on its own at boot.** Every module powering on together would otherwise home at the same time, bypassing that limit before the Pico is even up. A booted module sits de-energized and unhomed (`setup()` ends with `controller.power_down()`, not `initialize()`), and its first `D` re-homes it first because the coils are off — so the Pico's first render at startup brings the whole display up in throttled batches. That render always happens: `mode` starts as `MODE_LAYOUT`, `minutes` starts as `None` (forcing a render on the first tick), and a missing/invalid layout config falls back to the default `Clock`. Text shorter than the display is space-padded, and a `D ' '` homes a module like any other character. Until then a module simply holds the flap it last showed. Only a pairing-mode long press or an explicit `I` (which the Pico no longer sends) homes a module outside the Pico's throttled dispatch, and both are deliberate, one module at a time.
 - **Homing is step-capped.** Each homing phase (`HOME_CLEAR_IF_NEEDED`: the switch is closed at the start and must release; `HOME_SEEK_EDGE`: the switch must close and then release) is limited to `home_step_cap()` = `_number_of_steps * 3 / 2` steps (about 1.5 drum revolutions, 5119 steps), counted separately per phase. A working switch is always found well within that. When a phase hits the cap, `abort_homing()` stops homing, de-energizes the coils, drops any pending `D` move, leaves the position unknown, and sets a sticky "home not found" flag. The module then reports status `2` and is not busy, so `P` works normally. The flag clears only when a later homing run succeeds. A new `D` re-homes first (the coils are off) and `I` re-homes too; both attempts are capped as well. The cause is deliberately not split further: a jammed drum, a broken or disconnected limit switch, or a motor/driver fault can each make the switch never close or never release. Without the cap, a jammed drum or broken switch kept the module stepping forever with its coils energized, and the old Pico waited on it forever.
 - `max_concurrent_modules` defaults to `4` and is configurable via `GET /api/max_concurrent_modules` / `POST /api/setup/max_concurrent_modules` (SetupPage "Max Modules Moving at Once"). Lowering it trades display update latency for lower peak power draw.
 
@@ -357,7 +394,7 @@ A module that shows up after the Pico has already rendered (powered on later, or
 
   Byte 3 used to be a 0/1 busy flag; the response is still 5 bytes. `module_status()` in `attiny_protocol.h` (simulator + host tests) and `request_event()` in the `.ino` both emit it from `controller.status()` and must stay in sync.
 - `GET /api/modules` returns, per module, `status` (`"ready"`, `"busy"`, `"home_not_found"`, or `"fault_<n>"` for any other code of 2 or more; `null` if the read failed) alongside the `busy` bool, which is true only for status `1`. The ModulesPage shows a red **NO HOME** marker (tooltip with the likely causes) on a `home_not_found` module. The Pico also remembers every faulted module in memory (`module_faults`, address → code), updated by each status read (dispatch polls, `GET /api/modules`). `update_led()`'s periodic bus recheck re-reads only the flagged modules, so one fixed by hand (e.g. a button press that homes it) drops out within `LED_I2C_RECHECK_INTERVAL`. `GET /api/state` returns them as `module_faults: [{"address", "status"}]` without taking the lock, and ControlPage shows a red warning banner linking to the Modules page while the list is non-empty.
-- **No automatic retry.** A faulted module keeps its `last_displayed_chars` entry, so the Pico doesn't resend the same character. It retries (a capped re-home) only when its target character changes, on `I`/ERASE, or on a button press. This avoids a 1.5-revolution grind every minute in layout mode; the UI warning is what tells the user it needs attention.
+- **No automatic retry.** A faulted module keeps its `last_displayed_chars` entry, so the Pico doesn't resend the same character. It retries (a capped re-home) only when its target character changes, on ERASE, or on a button press. This avoids a 1.5-revolution grind every minute in layout mode; the UI warning is what tells the user it needs attention.
 - **Compatibility / upgrade order.** A new Pico with old modules is fully compatible (old firmware only sends 0/1). An old Pico with new modules reads `2` as busy, so a stuck module still freezes the display as before, although the motor itself is protected. Upgrade the Pico first, then re-flash the modules at any pace.
 - Write commands (2 bytes, except `D` which takes an optional 3rd byte):
 
@@ -390,10 +427,15 @@ A fresh module (`EEPROM_I2C_ADDRESS` unset, i.e. `0xFF`) does **not** join the I
 `deploy.sh` supports two transports — USB (default) and WiFi/OTA:
 
 **Precompiled app.** The controller code lives in `app.py` but ships as
-bytecode, `app.mpy`; the device's `main.py` is a one-line `import app` stub.
+bytecode, `app.mpy`; the device's `main.py` is a small stub that imports it.
 Compiling ~90 KB of source on the Pico at boot exhausts its heap
 (`MemoryError` before any code runs, so the device never reaches WiFi); loading
-the ~31 KB `.mpy` doesn't. Both deploy modes first build `app.mpy` (gitignored)
+the ~33 KB `.mpy` doesn't. The smaller modules (`MODULES` in `deploy.sh`) ship
+as `.mpy` too: the Pico can compile them, but that fragments its heap (see
+Claude API Integration).
+A `.py` left on the device wins over its `.mpy`, so `main.py` deletes
+the old sources at every boot (the OTA manifest doesn't know files copied over USB).
+Both deploy modes first build the `.mpy` files (gitignored; `--build` does only that)
 with `mpy-cross`, which must emit the `.mpy` format of the device's MicroPython.
 `deploy.sh` pins it (`MPY_CROSS_VERSION`, currently `1.29.0.post2`) and on
 first run installs it into its own gitignored venv,
@@ -416,9 +458,9 @@ cd firmware/pico
 ```
 
 - **USB** finds the Pico on `/dev/cu.usbmodem*` (macOS) or `/dev/ttyACM*` (Linux), uploads
-  `main.py`, `app.mpy`, `tz.py`, `layout.py`, `reminders.py`, `bme280.py`, `refresh.py`, `index.html`, `favicon.svg`, `setup.html`,
+  `main.py`, `app.mpy`, `tz.mpy`, `rows.mpy`, `layout.mpy`, `reminders.mpy`, `bme280.mpy`, `refresh.mpy`, `dispatch.mpy`, `index.html`, `favicon.svg`, `setup.html`,
   `assets/index.js`, `assets/index.css` via `mpremote`, then reboots. Requires `mpremote` (`pip install mpremote`).
-- **`--ota [host]`** (host defaults to `openflaps.local` via mDNS) zips those same twelve
+- **`--ota [host]`** (host defaults to `openflaps.local` via mDNS) zips those same fourteen
   files (from `firmware/pico/`, so entry names match what the device expects) plus a
   generated `manifest.json` listing them, and POSTs the zip
   to `http://<host>/api/firmware/update` with `curl`; the Pico streams it straight to flash,
@@ -428,9 +470,9 @@ cd firmware/pico
 
   ```bash
   cd firmware/pico
-  mpy-cross -o app.mpy app.py
-  echo '["main.py","app.mpy","tz.py","layout.py","reminders.py","bme280.py","refresh.py","index.html","favicon.svg","setup.html","assets/index.js","assets/index.css"]' > manifest.json
-  zip -0 -r update.zip main.py app.mpy tz.py layout.py reminders.py bme280.py refresh.py index.html favicon.svg setup.html assets/index.js assets/index.css manifest.json
+  ./deploy.sh --build   # compiles the .mpy files
+  echo '["main.py","app.mpy","tz.mpy","rows.mpy","layout.mpy","reminders.mpy","bme280.mpy","refresh.mpy","dispatch.mpy","index.html","favicon.svg","setup.html","assets/index.js","assets/index.css"]' > manifest.json
+  zip -0 -r update.zip main.py app.mpy tz.mpy rows.mpy layout.mpy reminders.mpy bme280.mpy refresh.mpy dispatch.mpy index.html favicon.svg setup.html assets/index.js assets/index.css manifest.json
   rm manifest.json
   curl -X POST -H "Content-Type: application/zip" --data-binary @update.zip http://<host>/api/firmware/update
   ```
@@ -440,7 +482,7 @@ cd firmware/pico
 ### `POST /api/firmware/update` (the OTA endpoint itself)
 
 - The zip must contain a `manifest.json` entry: a JSON array of the file paths in that
-  update, e.g. `["main.py", "tz.py", ..., "assets/index.js"]`. `main.py` and `app.mpy` must
+  update, e.g. `["main.py", "app.mpy", ..., "assets/index.js"]`. `main.py` and `app.mpy` must
   both be in it — the update is rejected otherwise, since a device that boots without either is bricked
   until re-flashed over USB. Every path the manifest lists must also actually be present as
   an entry in the zip, or the whole update is rejected before anything is written.
@@ -507,10 +549,10 @@ cd firmware/pico
 - Model: `claude-haiku-4-5`
 - Prompt is system-constrained to return exactly `module_count` characters from the display charset (auto-detected, not hardcoded)
 - The prompt asks for *at most* `module_count` characters and lists examples from `CLAUDE_EXAMPLES` that fit, since Haiku counts characters poorly
-- Response is sanitized by `fit_to_display()`: non-charset characters stripped, then words that don't fit are dropped from the end rather than cut mid-word (a single over-long word is hard-cut), padded to `module_count` chars
+- Response is sanitized by `fit_to_display()`: non-charset characters stripped, then words that don't fit are dropped from the end rather than cut mid-word (a single over-long word is hard-cut), using the display's row lengths (`rows.fit_words()`)
 - `GET /api/state` returns `claude_configured` (whether `api_config.json` holds a key). ControlPage hides the Ask Claude field when it's false, and SetupPage's Claude card says whether a key is saved. The key lives only on the Pico's flash, so a replacement board starts without one.
 - A failed request never puts anything on the display: `call_claude()` returns `(text, None)` or `(None, error)`, and `POST /api/claude` answers `400` (no key) or `502` (API error or network failure) with `{"ok": false, "error": "..."}`, which ControlPage shows under the field.
-- The TLS handshake to `api.anthropic.com` needs a few tens of KB of contiguous heap. `call_claude()` runs `gc.collect()` right before connecting (without it, a fragmented heap failed the handshake with `OSError(12)`, ENOMEM), collects the response as a list of chunks joined once, and closes the socket in a `finally` so a failed request doesn't leak its TLS buffers.
+- The TLS handshake to `api.anthropic.com` needs one free block of about 16.7 KB and another of 4.4 KB. Free memory isn't the problem (about 95 KB), fragmentation is: by default MicroPython only collects when the heap is full, so long-lived objects get scattered everywhere and the handshake fails with `OSError(12)`, ENOMEM. `gc.threshold(16 * 1024)` at the top of `app.py` prevents that; don't remove it. Measured on the device with the web UI polling, page loads and text changes between requests: 25 of 25 requests succeeded with it, 1 of 15 without. After a change that uses more memory, test Ask Claude that way, not just once after a reboot. `call_claude()` also runs `gc.collect()` right before connecting, collects the response as a list of chunks joined once, and closes the socket in a `finally` so a failed request doesn't leak its TLS buffers.
 
 ## Sensitive Files
 
@@ -551,7 +593,7 @@ All three are gitignored.
 
 ## Testing & Simulation
 
-- **Pico host unit tests:** `cd firmware/pico && python3 -m unittest discover -s test` — covers the pure `reminders.py` and `refresh.py` modules, `tz.py`'s DST transitions, the `bme280.py` driver and the `layout.py` sensor fields (CPython, no MicroPython needed); `app.py` itself stays manual.
+- **Pico host unit tests:** `cd firmware/pico && python3 -m unittest discover -s test` — covers the pure `rows.py`, `reminders.py`, `refresh.py` and `dispatch.py` modules (the last with random typing and deleting while flaps move), `tz.py`'s DST transitions, the `bme280.py` driver, the `layout.py` sensor fields, `main.py`'s clean-up and the lists of shipped files (`deploy.sh`, SetupPage) (CPython, no MicroPython needed); `app.py` itself stays manual.
 - **ATtiny84 host unit tests:** `cd firmware/attiny84/test-host && python3 -m platformio test -e native`
   (characterization tests + 1 toolchain-harness check, PlatformIO `native`
   env + ArduinoFake + Unity). Covers the extracted headers

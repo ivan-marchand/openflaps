@@ -1,5 +1,8 @@
-import { useState, useEffect } from 'preact/hooks'
+import { useState, useEffect, useRef } from 'preact/hooks'
+import { FlapInput } from '../components/FlapInput'
+import { LinePicker } from '../components/LinePicker'
 import { api } from '../api'
+import { fitsRows, oneLine } from '../rows'
 import './ControlPage.css'
 
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -66,13 +69,23 @@ export function RemindersPage() {
   const [list, setList] = useState([])
   const [max, setMax] = useState(20)
   const [timezone, setTimezone] = useState('')
-  const [moduleCount, setModuleCount] = useState(null)
+  const [display, setDisplay] = useState(null)  // rows and row_align from GET /api/layout
+  const hasRows = useRef(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
 
+  function loadDisplay() {
+    return api.getLayout().then(d => {
+      hasRows.current = d.rows?.length > 0
+      setDisplay(d)
+    }).catch(() => {})
+  }
+
   function refresh() {
+    // The text field needs the rows: ask until they are known.
+    if (!hasRows.current) loadDisplay()
     api.getReminders().then(data => {
       setList(data.reminders || [])
       setMax(data.max || 20)
@@ -82,7 +95,6 @@ export function RemindersPage() {
 
   useEffect(() => {
     refresh()
-    api.state().then(s => setModuleCount(s.module_count)).catch(() => {})
     const interval = setInterval(refresh, 5000)
     return () => clearInterval(interval)
   }, [])
@@ -123,7 +135,8 @@ export function RemindersPage() {
   }
 
   async function save(e) {
-    e.preventDefault()
+    e?.preventDefault()
+    if (!canSave) return
     const body = toBody(form)
     const ok = await run(
       () => (editingId ? api.updateReminder(editingId, body) : api.createReminder(body)),
@@ -139,14 +152,25 @@ export function RemindersPage() {
   }
 
   function remove(r) {
-    if (!confirm(`Delete reminder "${r.text}"?`)) return
+    if (!confirm(`Delete reminder "${oneLine(r.text)}"?`)) return
     run(() => api.deleteReminder(r.id), 'Reminder deleted.').then(ok => {
       if (ok && editingId === r.id) resetForm()
     })
   }
 
+  const rows = display?.rows ?? []
+  const reminderLine = display?.reminder_line <= rows.length && rows.length > 1 ? display.reminder_line : 0
+  const lineRows = reminderLine ? [rows[reminderLine - 1]] : null
+  const onLine = lineRows && !form.text.includes('\n') && fitsRows(form.text, [lineRows[0].length])
+
+  function saveReminderLine(line) {
+    run(() => api.saveLayout({ reminder_line: line }), 'Saved.').then(ok => {
+      if (ok) loadDisplay()
+    })
+  }
+
   const durationInvalid = Number.isNaN(parseDuration(form.duration))
-  const canSave = !busy && form.text.trim() && form.time && !durationInvalid &&
+  const canSave = !busy && form.text.trim() && fitsRows(form.text, rows.map(r => r.length)) && form.time && !durationInvalid &&
     (form.repeat !== 'weekly' || form.weekdays.length > 0) &&
     (editingId || list.length < max)
 
@@ -157,13 +181,24 @@ export function RemindersPage() {
         <span class="page-title">REMINDERS</span>
       </div>
 
+      {rows.length > 1 && (
+        <div class="display-card" style="margin-bottom:12px;">
+          <LinePicker rows={rows} value={reminderLine} onChange={saveReminderLine} label="Reminders show on" disabled={busy} />
+          <div style="font-size:0.85em;opacity:0.7;">
+            {reminderLine
+              ? `The other lines keep their content. A reminder too long for line ${reminderLine} takes the whole display.`
+              : 'Pick a line to keep the rest of the display visible while a reminder shows.'}
+          </div>
+        </div>
+      )}
+
       <div class="display-card" style="margin-bottom:12px;">
         <div class="field-label">Scheduled ({list.length} / {max})</div>
         {list.length === 0 && <div style="font-size:0.85em;opacity:0.7;">No reminders yet.</div>}
         {list.map(r => (
           <div key={r.id} class="reminder-item">
             <div class="reminder-item-text">
-              <strong>{r.text}</strong>
+              <strong>{oneLine(r.text)}</strong>
               {r.active && <span class="mode-pill" style="margin-left:8px;">ACTIVE</span>}
               <div class="reminder-item-meta">{describe(r)}</div>
               <div class="reminder-item-meta">Next: {r.next || '—'}</div>
@@ -179,17 +214,15 @@ export function RemindersPage() {
       <div class="display-card reminder-form" style="margin-bottom:12px;">
         <div class="field-label">{editingId ? 'Edit Reminder' : 'New Reminder'}</div>
         <form onSubmit={save}>
-          <input
-            type="text"
-            maxLength={moduleCount ?? undefined}
-            placeholder="DR APPT 10AM"
-            value={form.text}
-            onInput={e => set('text', e.target.value)}
-            style="margin-bottom:4px;"
-          />
-          <div class="char-count" style="margin-bottom:8px;">
-            {form.text.length} / {moduleCount ?? '?'} characters
-          </div>
+          {rows.length > 0
+            ? <FlapInput rows={lineRows ?? rows} growRows={lineRows ? rows : undefined} align={display.row_align} value={form.text} onInput={text => set('text', text)} onSubmit={save} label="Reminder text" />
+            : display && <div class="char-count" style="margin-bottom:8px;">No modules detected.</div>}
+
+          {lineRows && form.text.trim() && (
+            <div class="char-count" style="margin-bottom:8px;">
+              {onLine ? `Shows on line ${reminderLine}` : 'Takes the whole display'}
+            </div>
+          )}
 
           <div class="field-label">Repeat</div>
           <select value={form.repeat} onInput={e => set('repeat', e.target.value)} style="width:100%;margin-bottom:8px;">
@@ -238,7 +271,7 @@ export function RemindersPage() {
           </div>
 
           <div style="margin-bottom:10px;font-size:0.85em;opacity:0.7;">
-            A reminder takes over the display at its time, then the display goes back to what it was showing.
+            A reminder shows at its time, then the display goes back to what it was showing.
             Leave the date empty for today. Without a duration it stays up until dismissed, its next occurrence,
             or its expiry. Monthly reminders on the 29th–31st skip shorter months; yearly Feb 29 only fires in leap years.
           </div>
