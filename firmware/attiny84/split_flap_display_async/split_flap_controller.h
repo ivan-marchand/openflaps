@@ -211,7 +211,9 @@ private:
   void start_move_to(uint8_t char_index) {
     _current_char_index = char_index;
     uint8_t count = strlen(char_set);
-    uint32_t target = _offset + (int)(char_index * (float(_number_of_steps) / count));
+    // Add a full turn before the modulo: a negative offset can put the first
+    // characters below 0, and a negative value wraps wrongly once unsigned.
+    uint32_t target = _number_of_steps + _offset + (uint32_t)(char_index * (float(_number_of_steps) / count));
     target %= _number_of_steps;
 
     _target_position = target;

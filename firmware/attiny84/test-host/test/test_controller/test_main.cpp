@@ -397,10 +397,66 @@ void test_power_down_works_after_home_not_found(void) {
     TEST_ASSERT_EQUAL_UINT8(MODULE_STATUS_HOME_NOT_FOUND, c.status());
 }
 
+// A negative offset puts the first flaps just before home, so their target
+// wraps to the end of the turn: -76 (one flap back) puts blank at 3413 - 76.
+void test_negative_offset_wraps_to_end_of_turn(void) {
+    SplitFlapController c = make_controller();
+    c.setup(50, -76);
+    c.display_char(' ');
+    TEST_ASSERT_EQUAL_UINT32(3337, c.target_position());
+
+    c.display_char('A');            // 75 - 76 = -1
+    TEST_ASSERT_EQUAL_UINT32(3412, c.target_position());
+
+    c.display_char('B');            // 151 - 76, no wrap
+    TEST_ASSERT_EQUAL_UINT32(75, c.target_position());
+}
+
+// The offset shifts every character by the same number of steps, whichever
+// way it points and wherever the turn wraps.
+void test_offset_shifts_every_character_equally(void) {
+    const int offsets[] = { -128, -76, -1, 0, 1, 76, 127 };
+    for (int offset : offsets) {
+        for (const char *p = char_set; *p; p++) {
+            SplitFlapController base = make_controller();
+            base.setup(50, 0);
+            base.display_char(*p);
+            SplitFlapController c = make_controller();
+            c.setup(50, (int8_t)offset);
+            c.display_char(*p);
+            int expected = ((int)base.target_position() + offset + 3413) % 3413;
+            TEST_ASSERT_EQUAL_UINT32(expected, c.target_position());
+        }
+    }
+}
+
+// Blank with a negative offset, from power-up: home, then nearly a full turn.
+void test_blank_with_negative_offset_after_homing(void) {
+    SplitFlapController c = make_controller();
+    c.setup(50, -76);
+    c.power_down();
+
+    sim_limit_state = LOW;
+    c.display_char(' ');
+    home_steps(c, 5);
+    sim_limit_state = HIGH;
+    home_steps(c, 60);
+    sim_limit_state = LOW;
+    home_steps(c, 3);
+    TEST_ASSERT_FALSE(c.is_homing());
+
+    run_until_idle(c);
+    TEST_ASSERT_EQUAL_UINT32(3337, c.position());
+    TEST_ASSERT_FALSE(c.is_energized());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_steps_per_rev_uses_gear_ratio);
     RUN_TEST(test_display_char_moves_to_expected_position);
+    RUN_TEST(test_negative_offset_wraps_to_end_of_turn);
+    RUN_TEST(test_offset_shifts_every_character_equally);
+    RUN_TEST(test_blank_with_negative_offset_after_homing);
     RUN_TEST(test_display_char_ignores_unknown_char);
     RUN_TEST(test_next_char_advances_one);
     RUN_TEST(test_next_char_wraps);

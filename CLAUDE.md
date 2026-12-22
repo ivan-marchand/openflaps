@@ -404,7 +404,7 @@ A module that shows up after the Pico has already rendered (powered on later, or
 | `D` | `<char>` | `<keep_energized>` (optional, default 0) | Display character. If the coils are currently off, the module re-homes first since position may have drifted, then moves. `keep_energized` nonzero leaves coils powered after the move (skips re-homing next time); 0 (default) de-energizes once idle. |
 | `P` | `\x00` | — | De-energize coils now. No-op if the module is currently homing or moving. |
 | `S` | `<speed>` | — | Set speed (saved to EEPROM) |
-| `O` | `<offset>` | — | Set offset (saved to EEPROM) |
+| `O` | `<offset>` | — | Set offset in motor steps (signed byte, saved to EEPROM). One flap is about 76 steps; a positive offset turns the drum further forward |
 | `C` | `<addr>` | — | Change I2C address (saved to EEPROM) |
 | `A` | `\x00` | — | Display address character |
 
