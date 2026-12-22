@@ -4,7 +4,9 @@
 # truncate to N), "{field:0N}" (zero-pad or truncate to N -- a leading '0'
 # in the width digits selects zero-padding).
 
-ALIGNMENTS = ("left", "center", "right")
+import rows
+
+ALIGNMENTS = rows.ALIGNS
 
 _WEEKDAY_NAMES = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 _MONTH_NAMES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
@@ -137,6 +139,11 @@ FIELD_NAMES = (
 )
 
 
+# More than the I2C bus has addresses for. Without a limit, a typo could make
+# split_rows() run out of memory.
+MAX_WIDTH = 120
+
+
 def _parse_field_spec(inner):
     # inner is the text between "{" and "}", e.g. "hours12" or "minutes:02".
     if ":" in inner:
@@ -170,6 +177,8 @@ def _parse_field_spec(inner):
         raise ValueError(
             "Field '{}' width must be at least {}".format(name, field["min_width"])
         )
+    elif width > MAX_WIDTH:
+        raise ValueError("Field '{}' width must be at most {}".format(name, MAX_WIDTH))
 
     return name, width, zero_pad
 
@@ -257,21 +266,66 @@ def field_catalog(sources, localtime, weather, sensor):
             "source": field["source"],
             "min_width": min(widths) if widths else field["min_width"],
             "max_width": field["max_natural"],
+            "widths": widths,  # the only widths allowed, or None
+            "zero_pad": field["numeric"],
             "available": is_available,
             "example": example,
         })
     return catalog
 
 
+def _max_width(token):
+    # The most characters a token can render to.
+    if token[0] == "lit":
+        return len(token[1])
+    _, name, width, _zero_pad = token
+    return width if width is not None else FIELDS[name]["max_natural"]
+
+
 def required_width(tokens):
     total = 0
     for token in tokens:
+        total += _max_width(token)
         if token[0] == "lit":
-            total += len(token[1])
-        else:
-            _, name, width, _zero_pad = token
-            total += width if width is not None else FIELDS[name]["max_natural"]
+            total -= token[1].count("\n")
     return total
+
+
+def split_rows(tokens, lengths):
+    """Divide a parsed template over the display's rows (see rows.wrap).
+    Returns (one token list per row, fits).
+
+    The breaks come from each field's maximum width, not its current value, so
+    a layout doesn't jump between rows when 9:59 becomes 10:00. A template that
+    doesn't fit puts its lines on successive rows instead, to be cut at the
+    row's edge, and extra lines are dropped."""
+    worst = "".join(t[1] if t[0] == "lit" else "X" * _max_width(t) for t in tokens)
+    spans, fits = rows.wrap(worst, lengths, cut_words=False)
+    if not fits:
+        spans = []
+        start = 0
+        while len(spans) < len(lengths):
+            end = worst.find("\n", start)
+            if start > len(worst):
+                spans.append((len(worst), len(worst)))
+                continue
+            if end == -1:
+                end = len(worst)
+            spans.append((start, end))
+            start = end + 1
+
+    out = []
+    for start, end in spans:
+        row = []
+        pos = 0
+        for token in tokens:
+            width = _max_width(token)
+            a, b = max(start, pos), min(end, pos + width)
+            if a < b:
+                row.append(("lit", token[1][a - pos:b - pos]) if token[0] == "lit" else token)
+            pos += width
+        out.append(row)
+    return out, fits
 
 
 def _render_numeric(raw, width, zero_pad):
@@ -341,33 +395,12 @@ def render(tokens, localtime, weather, sensor=None):
     return text, keep_energized
 
 
-def align_rows(text, flags, row_lengths, align):
-    # Lay `text` (and its per-character keep_energized `flags`) out over
-    # physical rows of the given lengths, one row-sized chunk of text per
-    # row -- the same hard wrap print_string() applies -- and place each
-    # chunk within its row per `align`. A chunk that already fills its row is
-    # untouched; only a short one (the whole text on a single row, or the
-    # last chunk of a wrapped text) gets padded. Centering an odd gap puts
-    # the extra space on the right. Padding spaces get a False flag. Text
-    # beyond the total row capacity is dropped, and with no rows at all (no
-    # modules detected) the text is returned as is.
-    if not row_lengths:
-        return text, flags
-    out_text = ""
-    out_flags = []
-    idx = 0
-    for n in row_lengths:
-        chunk = text[idx:idx + n]
-        chunk_flags = list(flags[idx:idx + len(chunk)])
-        idx += n
-        gap = n - len(chunk)
-        if align == "right":
-            left = gap
-        elif align == "center":
-            left = gap // 2
-        else:
-            left = 0
-        right = gap - left
-        out_text += " " * left + chunk + " " * right
-        out_flags.extend([False] * left + chunk_flags + [False] * right)
-    return out_text, out_flags
+def align_row(text, flags, length, align):
+    """Place one row's text (and its per-character keep_energized flags) in a
+    row of the given length: cut if longer, padded per `align` if shorter.
+    Centering an odd gap puts the extra space on the right."""
+    text = text[:length]
+    gap = length - len(text)
+    left = gap if align == "right" else gap // 2 if align == "center" else 0
+    flags = [False] * left + list(flags[:length]) + [False] * (gap - left)
+    return " " * left + text + " " * (gap - left), flags

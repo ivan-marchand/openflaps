@@ -35,8 +35,8 @@ mcp-server/data/
 mcp-server/.venv/
 *.egg-info/
 
-# Precompiled app.py, built by deploy.sh
-firmware/pico/app.mpy
+# Precompiled modules, built by deploy.sh
+firmware/pico/*.mpy
 
 # mpy-cross venv bootstrapped by deploy.sh
 firmware/pico/.mpy-cross-venv/

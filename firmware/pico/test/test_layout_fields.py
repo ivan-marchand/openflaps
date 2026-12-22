@@ -46,8 +46,10 @@ class FieldCatalogTest(unittest.TestCase):
         c = catalog_by_name(ALL, LT, WEATHER, SENSOR)
         self.assertEqual(c["hours12"], {
             "name": "hours12", "source": "time", "min_width": 2, "max_width": 2,
-            "available": True, "example": "2",
+            "widths": None, "zero_pad": True, "available": True, "example": "2",
         })
+        self.assertEqual(tuple(c["year"]["widths"]), (2, 4))
+        self.assertFalse(c["ampm"]["zero_pad"])
         self.assertEqual((c["year"]["min_width"], c["year"]["max_width"]), (2, 4))
         self.assertEqual((c["pressure_hpa"]["min_width"], c["pressure_hpa"]["max_width"]), (4, 4))
         self.assertEqual((c["temperature_f"]["min_width"], c["temperature_f"]["max_width"]), (3, 3))

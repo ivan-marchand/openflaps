@@ -1,6 +1,11 @@
 from time import sleep
 import time
 import gc
+# Collect regularly, not only when the heap is full. Otherwise long-lived objects
+# end up scattered over the whole heap, and the TLS handshake (Ask Claude) finds
+# no gap for its 16 KB buffer although half the heap is free. Set before the
+# other imports, which allocate most of what stays.
+gc.threshold(16 * 1024)
 from machine import I2C, Pin
 import network
 import ntptime
@@ -9,10 +14,12 @@ import sys
 import ujson
 import uasyncio as asyncio
 import tz
+import rows
 import layout
 import reminders
 import bme280
 import refresh
+import dispatch
 
 
 # ----------------------------
@@ -34,6 +41,8 @@ DISPLAY_CHARSET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-!?/\xb0"
 
 DEFAULT_MAX_CONCURRENT_MODULES = 4  # matches display width -> no limiting by default
 DEFAULT_CHAR_PER_ROW = -1  # -1 = single row (all modules in one line)
+DEFAULT_ROW_ALIGN = "right"  # where a shorter top row sits; modules are chained from the right
+DEFAULT_REMINDER_LINE = 0  # 0 = full screen
 DEFAULT_LAYOUTS = [{"name": "Clock", "template": "{hours:02}{minutes:02}"}]
 DEFAULT_ACTIVE_LAYOUT = "Clock"
 
@@ -47,11 +56,11 @@ BASE_ADDR = 0x11   # first character module address
 sensor_i2c = I2C(1, freq=100000, sda=Pin(2), scl=Pin(3))
 
 # Tracks the (char, keep_energized) last actually sent to each address, so
-# print_string() can skip modules whose target hasn't changed. Resending an
+# dispatch.py can skip modules whose target hasn't changed. Resending an
 # unchanged char to a de-energized module would otherwise force a pointless
 # re-home every time (request_char_index() always re-homes when coils are
 # off, even if the target position equals the current one) -- see
-# split_flap_controller.h. Cleared by home_all() since homing invalidates it.
+# split_flap_controller.h. Cleared by ERASE, so every module re-homes.
 last_displayed_chars = {}
 
 # Serializes anything touching the I2C bus (reads and writes -- the bus is a
@@ -215,17 +224,32 @@ def load_char_per_row():
     except (TypeError, ValueError):
         return DEFAULT_CHAR_PER_ROW
 
-def save_char_per_row(value):
-    global char_per_row
+def load_row_align():
+    align = _load_layout_config().get("row_align")
+    return align if align in rows.ALIGNS else DEFAULT_ROW_ALIGN
+
+def load_reminder_line():
+    line = _load_layout_config().get("reminder_line")
+    if isinstance(line, int) and not isinstance(line, bool) and line >= 0:
+        return line
+    return DEFAULT_REMINDER_LINE
+
+def save_display_config(changes):
+    """Persist and apply row settings: any of char_per_row, row_align,
+    reminder_line.
+    Caller must hold mutation_lock."""
+    global char_per_row, row_align, reminder_line
     try:
         data = _load_layout_config()
-        data["char_per_row"] = value
+        data.update(changes)
         _save_layout_config(data)
-        char_per_row = value
-        return True
     except Exception as e:
         print("Failed to save layout config:", e)
         return False
+    char_per_row = changes.get("char_per_row", char_per_row)
+    row_align = changes.get("row_align", row_align)
+    reminder_line = changes.get("reminder_line", reminder_line)
+    return True
 
 def load_layouts():
     data = _load_layout_config()
@@ -605,12 +629,15 @@ def start_ap_provisioning():
 
     # If flap modules are already wired up, show a status code on the
     # display itself — there's no WiFi/web UI reachable at this point to
-    # check status any other way. print_string() no-ops harmlessly if no
+    # check status any other way. It no-ops harmlessly if no
     # modules answer on I2C. Left de-energized (default) since this may
     # sit for a while until someone notices and reconfigures.
     async def show_ap_status():
         async with mutation_lock:
-            await print_string("AP")
+            addresses = get_module_addresses()
+            count = len(addresses)
+            text = ("AP" + " " * count)[:count]
+            await dispatcher.settle(addresses, lambda: (text, [False] * count), max_concurrent_modules)
 
     try:
         asyncio.run(show_ap_status())
@@ -816,7 +843,7 @@ def module_faults_list():
 def is_module_busy(address):
     # Busy only for status 1. Any fault code (>= 2, including ones a future
     # module firmware may add) is not busy, so it frees its dispatch slot
-    # instead of hanging dispatch_throttled() (and mutation_lock) forever.
+    # instead of hanging dispatcher.settle() (and mutation_lock) forever.
     try:
         data = i2c.readfrom(address, 4)
     except Exception:
@@ -835,105 +862,14 @@ def get_module_addresses():
         address += 1
     return module_addresses
 
-def row_lengths_for(count):
-    # Physical row sizes for `count` modules under the current char_per_row
-    # (last row may be shorter); <= 0 means one row spanning every module.
-    # Mirrors the row split print_string() does on the module addresses.
-    row_width = char_per_row if char_per_row > 0 else count
-    if row_width <= 0:
-        return []
-    return [min(row_width, count - i) for i in range(0, count, row_width)]
+def current_lengths():
+    """Row lengths, top first, from the last known module count (no I2C)."""
+    return rows.geometry(cached_module_count, char_per_row)
 
-async def dispatch_throttled(items, send):
-    # Send one command per item -- send(*item), where item[0] is the module
-    # address -- but only keep up to max_concurrent_modules modules busy at a
-    # time, so at most that many stepper motors draw current simultaneously,
-    # capping peak power draw. A module that finishes, or reports a fault (see
-    # is_module_busy()), frees a slot for the next queued item. Every command that starts a
-    # move or a homing run (D, I) must go through here.
-    limit = max(1, max_concurrent_modules)
-    queue = list(items)
-    in_flight = []
-    while queue or in_flight:
-        while queue and len(in_flight) < limit:
-            item = queue.pop(0)
-            send(*item)
-            await asyncio.sleep_ms(20)
-            in_flight.append(item[0])
-        if in_flight:
-            await asyncio.sleep_ms(20)
-            in_flight = [a for a in in_flight if is_module_busy(a)]
-
-async def print_string(s: str, keep_energized=False):
-    # keep_energized: bool, or a list/tuple of one bool per character of s.
-    print(f"Displaying: {s}")
-    module_addresses = get_module_addresses()
-    count = len(module_addresses)
-
-    # char_per_row > 0 splits the modules into physical rows of that many
-    # characters each (last row may be shorter); <= 0 means a single row
-    # spanning every module, matching the original behaviour.
-    row_width = char_per_row if char_per_row > 0 else count
-    rows = [module_addresses[i:i + row_width] for i in range(0, count, row_width)] if row_width > 0 else []
-
-    # Left-align/pad-or-hard-wrap s to the total module count, one character
-    # per module in natural reading order (row by row, top to bottom).
-    padded = (s + " " * count)[:count]
-    if isinstance(keep_energized, (list, tuple)):
-        padded_flags = (list(keep_energized) + [False] * count)[:count]
-    else:
-        padded_flags = [keep_energized] * count
-
-    # Each row is wired right-to-left, i.e. its first address is the
-    # rightmost character: reverse the characters/flags within each row so
-    # increasing address still reads left-to-right physically. Rows
-    # themselves stay in address order (row 0 = lowest addresses).
-    # Built via reversed()+join rather than a [::-1] slice: MicroPython's
-    # string implementation doesn't support step!=1 slicing on strings that
-    # contain non-ASCII characters (e.g. the multi-byte "°" from temp mode).
-    module_addresses_out = []
-    chars = []
-    ke_flags = []
-    idx = 0
-    for row in rows:
-        n = len(row)
-        row_chars = padded[idx:idx + n]
-        row_flags = padded_flags[idx:idx + n]
-        idx += n
-        module_addresses_out.extend(row)
-        chars.extend(reversed(row_chars))
-        ke_flags.extend(reversed(row_flags))
-    module_addresses = module_addresses_out
-
-    # Skip modules whose (char, keep_energized) target hasn't changed since
-    # the last dispatch -- resending an unchanged char to a de-energized
-    # module would otherwise force a pointless re-home (see
-    # last_displayed_chars above).
-    queue = []
-    for addr, c, ke in zip(module_addresses, chars, ke_flags):
-        target = (c, ke)
-        if last_displayed_chars.get(addr) == target:
-            continue
-        last_displayed_chars[addr] = target
-        queue.append((addr, c, ke))
-    # Dispatch leftmost (highest address) first, like natural left-to-right writing.
-    queue.reverse()
-
-    await dispatch_throttled(queue, print_char)
-
-def send_home(address):
-    try:
-        i2c.writeto(address, b'I\x00')
-    except:
-        print(f"Unable Home display {address}")
-
-async def home_all():
-    global last_displayed_chars
-    # Homing invalidates any assumption about physical position.
-    last_displayed_chars = {}
-    # Throttled like a display update: an unthrottled sweep would have every
-    # module homing (and drawing current) at once.
-    await dispatch_throttled([(address,) for address in i2c.scan()], send_home)
+# Every command that starts a move or a homing run (D, I) must go through this,
+# under mutation_lock: it caps how many motors draw current at once.
+dispatcher = dispatch.Dispatcher(last_displayed_chars, print_char, is_module_busy,
+                                 lambda: asyncio.sleep_ms(20))
 
 def read_module_params(address):
     try:
@@ -987,50 +923,52 @@ def update_module_params(address, speed, offset, new_address):
 CLAUDE_EXAMPLES = ("YES", "NO", "IDK", "RAIN", "COOL!", "NOT TODAY", "READ A BOOK",
                    "GO FOR A WALK", "CALL A FRIEND", "BAKE SOMETHING!")
 
-def claude_system_prompt(count):
-    examples = [e for e in CLAUDE_EXAMPLES if len(e) <= count][-4:]
+def claude_system_prompt(lengths):
+    # One row: the longest message is the row. Several: words wrap between
+    # rows, so describe the rows instead of just the total.
+    count = sum(lengths)
+    longest = max(lengths)
+    examples = [e for e in CLAUDE_EXAMPLES if len(e) <= longest][-4:]
+    shape = ""
+    if len(lengths) > 1:
+        shape = (
+            "The slots are split into rows of {} characters, top to bottom. "
+            "The message fills them from the top and a word is never split "
+            "between rows. "
+        ).format(" and ".join(str(n) for n in lengths))
     return (
         "You write messages for a split-flap display with {0} character slots. "
+        "{2}"
         "Reply with one short message of AT MOST {0} characters, counting spaces. "
         "If it would be longer, use fewer or shorter words rather than cutting "
         "a word off. "
         "Use only A-Z, 0-9, space and . , : - ! ? / and the degree sign. "
         "No quotes, no explanation, no line breaks. "
         "Examples that fit: {1}"
-    ).format(count, ", ".join(examples))
+    ).format(count, ", ".join(examples), shape)
 
-def fit_to_display(text, count):
-    """Upper-cases text, keeps only display characters, and fits it to count
-    characters: words that don't fit are dropped from the end rather than cut
-    in half (a single word longer than the display is still hard-cut).
-    Pads with spaces to exactly count."""
+def fit_to_display(text, lengths):
+    """Upper-cases text, keeps only display characters, and drops words from
+    the end until it fits the rows (see rows.fit_words)."""
     text = "".join(c for c in text.upper() if c in DISPLAY_CHARSET or c in "\r\n\t")
-    words = text.split()
-    out = ""
-    for w in words:
-        candidate = w if not out else out + " " + w
-        if len(candidate) > count:
-            break
-        out = candidate
-    if not out and words:
-        out = words[0][:count]
-    return (out + " " * count)[:count]
+    return rows.fit_words(text, lengths)
 
 CLAUDE_NO_KEY_ERROR = "No Claude API key set. Add one on the Setup page."
 
-async def call_claude(prompt):
-    """Returns (text, None) on success, or (None, error message) on failure.
+async def call_claude(prompt, lengths):
+    """Asks for a message that fits rows of the given lengths.
+    Returns (text, None) on success, or (None, error message) on failure.
     A failure never touches the display: the caller reports the error."""
     if not api_key:
         return None, CLAUDE_NO_KEY_ERROR
-    async with mutation_lock:
-        count = len(get_module_addresses())
+    if not lengths:
+        return None, rows.fit_error(lengths)
 
     host = "api.anthropic.com"
     payload = ujson.dumps({
         "model": "claude-haiku-4-5",
-        "max_tokens": max(20, count + 5),
-        "system": claude_system_prompt(count),
+        "max_tokens": max(20, sum(lengths) + 5),
+        "system": claude_system_prompt(lengths),
         "messages": [{"role": "user", "content": prompt}]
     }).encode("utf-8")  # encode to bytes so Content-Length is correct
     headers = (
@@ -1048,8 +986,8 @@ async def call_claude(prompt):
     headers = payload = None
     writer = None
     try:
-        # The TLS handshake needs a few tens of KB of heap in large blocks;
-        # without a collect first, a fragmented heap fails it with ENOMEM.
+        # The TLS handshake needs a few tens of KB of heap in large blocks
+        # (see gc.threshold() at the top).
         gc.collect()
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(host, 443, ssl=True), 15
@@ -1073,7 +1011,7 @@ async def call_claude(prompt):
         data = ujson.loads(body)
 
         if "content" in data and data["content"]:
-            return fit_to_display(data["content"][0]["text"], count), None
+            return fit_to_display(data["content"][0]["text"], lengths), None
         print("Claude error:", data)
         err = data.get("error") if isinstance(data, dict) else None
         msg = err.get("message") if isinstance(err, dict) else None
@@ -1169,10 +1107,13 @@ def save_refresh_interval(value):
 # ----------------------------
 MODE_LAYOUT = "layout"
 MODE_TEXT = "text"
-MODE_REMINDER = "reminder"
+MODE_REMINDER = "reminder"  # only reported by GET /api/state; never stored in `mode`
 
-mode = MODE_LAYOUT
-last_text = ""
+# What the display shows is rebuilt from this state by refresh_display().
+mode = MODE_LAYOUT            # the base: MODE_LAYOUT or MODE_TEXT
+base_text = ""                # full-screen text while mode == MODE_TEXT ("\n" starts a row)
+line_texts = {}               # {line: text} shown over the base until cleared; not saved
+last_text = ""                # everything on the flaps, in reading order
 status_line = "Ready."
 minutes = None
 # Outdoor weather and indoor sensor readings, each read once per
@@ -1233,8 +1174,7 @@ layout_align_cache = {}
 # start/end falls on a minute boundary and finer checks would find nothing new.
 current_reminders = []
 reminder_next_id = 1
-shown_reminder_id = None      # reminder on the display while mode == MODE_REMINDER
-pre_reminder = None           # (mode, last_text) restored once no reminder is active
+shown_reminder = None         # {"id", "text"} of the reminder on top of everything else, or None
 reminders_dirty = False       # a reminder changed: evaluate on the next tick, not next second
 reminders_need_save = False   # in-memory dismissals not yet written to flash
 last_reminder_eval_minute = None  # time.time() // 60 of the last evaluation
@@ -1245,10 +1185,39 @@ def refresh_slot():
     local_ts = time.time() + tz.get_offset(current_timezone)
     return refresh.slot(local_ts, refresh_interval), local_ts // 60
 
-async def render_active_layout():
-    global last_text, minutes
-    lt = time.localtime(time.time() + tz.get_offset(current_timezone))
-    minutes = lt[4]
+def one_line(text):
+    return text.replace("\n", " ")
+
+def base_status():
+    if mode == MODE_TEXT:
+        return "Displayed: {}".format(one_line(base_text)) if base_text else "Erased"
+    return "Switched to {}".format(active_layout_name)
+
+def shown_reminder_line():
+    """The line the showing reminder is on: 0 for full screen, None if no
+    reminder is showing."""
+    if shown_reminder is None:
+        return None
+    return rows.reminder_target(shown_reminder["text"], reminder_line, current_lengths())
+
+def layout_visible():
+    return mode == MODE_LAYOUT and shown_reminder_line() != 0
+
+def show_text(text, line):
+    """Make text the full-screen base (line 0), or put it on one line over the
+    base. The caller then calls refresh_display()."""
+    global mode, base_text, line_texts
+    dismiss_showing_reminders(line)
+    if line:
+        line_texts[line] = text
+    else:
+        base_text = text
+        line_texts = {}
+        mode = MODE_TEXT
+
+async def refresh_sources():
+    """Read weather / the indoor sensor if the active layout uses them and a
+    read is due. Network access: never call it while holding mutation_lock."""
     tokens = layout_tokens_cache[active_layout_name]
     cur_slot, minute = refresh_slot()
     if layout.uses_weather(tokens) and weather_src.due(cur_slot, minute):
@@ -1261,24 +1230,44 @@ async def render_active_layout():
         fresh = read_sensor()
         if fresh is not None:
             sensor_src.record(fresh, cur_slot, time.ticks_ms())
-    text, keep_energized = layout.render(tokens, lt, weather_src.value, sensor_src.value)
+
+def layout_rows(lengths):
+    """The active layout as one (text, keep_energized flags) pair per row."""
+    global minutes
+    lt = time.localtime(time.time() + tz.get_offset(current_timezone))
+    minutes = lt[4]
+    parts, _ = layout.split_rows(layout_tokens_cache[active_layout_name], lengths)
+    align = layout_align_cache[active_layout_name]
+    out = []
+    for part, n in zip(parts, lengths):
+        text, flags = layout.render(part, lt, weather_src.value, sensor_src.value)
+        out.append(layout.align_row(text, flags, n, align))
+    return out
+
+async def refresh_display():
+    """Redraw the display from the current state: the only way content gets
+    onto the flaps after boot. Must not be called with mutation_lock held."""
+    global cached_module_count
+    if layout_visible():
+        await refresh_sources()
+    dispatcher.changed = True  # flaps still moving for older content change course now
     async with mutation_lock:
-        # A reminder (or other mode switch) may have taken over while the
-        # weather await above was in flight -- don't overwrite it with a
-        # stale layout render. Every call site sets or checks mode ==
-        # MODE_LAYOUT before calling render_active_layout() (see CLAUDE.md),
-        # so this only ever bails out a call that's now stale.
-        if mode != MODE_LAYOUT:
-            return
-        # Alignment needs the real module count, and that's an I2C read, so
-        # it happens under the lock. last_text is set to the aligned text
-        # (before the slow dispatch) so the UI preview matches the display.
-        row_lengths = row_lengths_for(len(get_module_addresses()))
-        text, keep_energized = layout.align_rows(
-            text, keep_energized, row_lengths, layout_align_cache[active_layout_name]
-        )
-        last_text = text
-        await print_string(text, keep_energized=keep_energized)
+        # The state is read here, not before the await above: a reminder or a
+        # new text may have arrived during a slow weather fetch, and this
+        # draws whatever is current now.
+        addresses = get_module_addresses()
+        cached_module_count = len(addresses)
+        await dispatcher.settle(addresses, compose_display, max_concurrent_modules)
+
+def compose_display():
+    """The whole display from the current state, as (text, flags) in reading
+    order. Also sets last_text, what GET /api/state reports."""
+    global last_text
+    lengths = current_lengths()
+    base = rows.place(base_text, lengths) if mode == MODE_TEXT else layout_rows(lengths)
+    reminder = shown_reminder["text"] if shown_reminder else None
+    last_text, flags = rows.compose(lengths, base, line_texts, reminder, reminder_line)
+    return last_text, flags
 
 def reminder_now():
     """Local epoch seconds (reminders.py's time base) for the configured timezone."""
@@ -1291,26 +1280,25 @@ def _reminder_index(rid):
             return i
     return None
 
-def dismiss_showing_reminders():
-    """An explicit display action (text, layout, Claude) replaces a showing
-    reminder: dismiss every active occurrence, so a fallback reminder doesn't
-    immediately cover what the user just set. In-memory and synchronous, so
-    the caller switches mode before its next await; evaluate_reminders()
-    persists it."""
-    global pre_reminder, shown_reminder_id, reminders_need_save
-    if mode != MODE_REMINDER:
+def dismiss_showing_reminders(line):
+    """New content on `line` (0 = full screen) replaces a reminder showing
+    there: dismiss every active occurrence, so a fallback reminder doesn't
+    immediately cover what the user just set. A reminder on another line stays.
+    In-memory and synchronous, so the caller updates the state before its next
+    await; evaluate_reminders() persists it."""
+    global shown_reminder, reminders_need_save
+    shown_line = shown_reminder_line()
+    if shown_line is None or not rows.replaces(line, shown_line):
         return
     now = reminder_now()
     for r in current_reminders:
         if reminders.is_active(r, now):
             r["dismissed"] = reminders.latest_occurrence(r, now)
             reminders_need_save = True
-    pre_reminder = None
-    shown_reminder_id = None
+    shown_reminder = None
 
 async def evaluate_reminders():
-    global current_reminders, reminders_need_save, mode, last_text, minutes, status_line
-    global shown_reminder_id, pre_reminder
+    global current_reminders, reminders_need_save, shown_reminder, status_line
     now = reminder_now()
     if reminders_need_save or any(reminders.finished(r, now) for r in current_reminders):
         async with mutation_lock:
@@ -1319,31 +1307,15 @@ async def evaluate_reminders():
             save_reminders()
 
     r = reminders.active(current_reminders, now)
-    if r is not None:
-        if mode != MODE_REMINDER:
-            pre_reminder = (mode, last_text)
-        elif r["id"] == shown_reminder_id and r["text"] == last_text:
-            return
-        mode = MODE_REMINDER
-        shown_reminder_id = r["id"]
-        last_text = r["text"]
-        status_line = "Reminder: {}".format(last_text)
-        async with mutation_lock:
-            await print_string(last_text)
-    elif mode == MODE_REMINDER:
-        prev_mode, prev_text = pre_reminder or (MODE_LAYOUT, "")
-        pre_reminder = None
-        shown_reminder_id = None
-        if prev_mode == MODE_TEXT and prev_text:
-            mode = MODE_TEXT
-            last_text = prev_text
-            status_line = "Displayed: {}".format(last_text)
-            async with mutation_lock:
-                await print_string(last_text)
-        else:
-            mode = MODE_LAYOUT
-            minutes = None  # tick()'s layout branch re-renders right after this
-            status_line = "Switched to {}".format(active_layout_name)
+    target = None if r is None else {"id": r["id"], "text": r["text"]}
+    if target == shown_reminder:
+        return
+    shown_reminder = target
+    if target is None:
+        status_line = base_status()
+    else:
+        status_line = "Reminder: {}".format(one_line(target["text"]))
+    await refresh_display()
 
 # Onboard LED status tracking (see update_led()): i2c_ok is re-checked
 # periodically in the background since modules can be plugged in/out or
@@ -1357,7 +1329,7 @@ async def evaluate_reminders():
 # dispatch. It can therefore be up to LED_I2C_RECHECK_INTERVAL stale,
 # exactly the staleness i2c_ok (and the onboard LED) has always tolerated
 # for the same reason. Code that needs a real-time count for correctness
-# (print_string()'s dispatch, call_claude()'s target length) still calls
+# (refresh_display()'s dispatch, call_claude()'s target length) still calls
 # get_module_addresses() live, under the lock.
 i2c_ok = False
 last_i2c_check = 0
@@ -1396,10 +1368,12 @@ known_module_addresses = set(get_module_addresses())
 cached_module_count = len(known_module_addresses)
 
 # Loaded before connect_wifi(): AP provisioning mode shows "AP" through
-# print_string(), which reads char_per_row and (via dispatch_throttled())
-# max_concurrent_modules, and never returns to this point (it resets).
+# the dispatcher, which needs max_concurrent_modules, and never returns to this
+# point (it resets).
 max_concurrent_modules = load_max_concurrent()
 char_per_row = load_char_per_row()
+row_align = load_row_align()
+reminder_line = load_reminder_line()
 
 try:
     sensor = bme280.BME280(sensor_i2c)
@@ -1706,7 +1680,7 @@ async def handle_firmware_update(conn, header_bytes, body_prefix):
 # Request handler
 # ----------------------------
 async def handle_request(conn):
-    global mode, last_text, status_line, current_timezone, minutes, detected_location
+    global mode, status_line, current_timezone, minutes, detected_location, redisplay_pending
     global current_reminders, reminder_next_id, reminders_dirty, reminders_need_save
     try:
         header_bytes, body_prefix = await async_read_http_headers(conn)
@@ -1744,6 +1718,11 @@ async def handle_request(conn):
                 body_bytes += chunk
             except OSError:
                 break
+        if len(body_bytes) < content_length:
+            # The connection was lost. Without this, a route would see an empty
+            # body, which can mean something: "no text" for /api/type.
+            await async_http_send_json(conn, {"ok": False, "error": "Incomplete request."}, code="400 Bad Request")
+            return
         req = (header_bytes + b"\r\n\r\n" + body_bytes).decode("utf-8", "ignore")
 
         if route == "/api/state":
@@ -1751,31 +1730,94 @@ async def handle_request(conn):
             # update_led() refreshes) -- deliberately takes no lock so a
             # status poll never stalls behind an in-flight display update.
             await async_http_send_json(conn, {
-                "mode": mode,
+                "mode": MODE_REMINDER if shown_reminder_line() == 0 else mode,
                 "text": last_text,
                 "status": status_line,
                 "module_count": cached_module_count,
                 "char_per_row": char_per_row,
+                "row_align": row_align,
+                "reminder_line": reminder_line,
+                "rows": rows.describe(current_lengths(), row_align),
                 "active_layout": active_layout_name,
                 "temp_sensor_present": sensor is not None,
                 "claude_configured": bool(api_key),
                 "module_faults": module_faults_list(),
-                "reminder": {"id": shown_reminder_id, "text": last_text} if mode == MODE_REMINDER else None,
+                "reminder": None if shown_reminder is None else {
+                    "id": shown_reminder["id"],
+                    "text": shown_reminder["text"],
+                    "line": shown_reminder_line(),
+                },
+                # The full-screen text as it was typed; null under a layout.
+                "base_text": base_text if mode == MODE_TEXT else None,
+                "line_texts": [{"line": n, "text": line_texts[n]} for n in sorted(line_texts)],
             })
 
         elif route == "/api/text" and method == "POST":
             data = parse_json_body(req)
-            t = (data.get("text", "") or "").upper()
-            if t:
-                dismiss_showing_reminders()
-                last_text = t
-                mode = MODE_TEXT
-                async with mutation_lock:
-                    await print_string(last_text)
-                status_line = "Displayed: {}".format(last_text)
-                await async_http_send_json(conn, {"ok": True, "status": status_line})
-            else:
+            t = rows.clean(data.get("text", "") or "")
+            lengths = current_lengths()
+            line, error = rows.parse_line(data.get("line"), lengths)
+            if not error:
+                room = lengths[line - 1:line] if line else lengths
+                if not t:
+                    error = "No text provided."
+                elif not rows.wrap(t, room)[1]:
+                    error = rows.fit_error(room)
+            if error:
+                await async_http_send_json(conn, {"ok": False, "error": error}, code="400 Bad Request")
+                return
+            show_text(t, line)
+            status_line = "Displayed: {}".format(one_line(t))
+            await refresh_display()
+            await async_http_send_json(conn, {"ok": True, "status": status_line})
+
+        elif route == "/api/type" and method == "POST":
+            # Live typing: the whole text so far, for one line or the full
+            # screen. Answers at once, tick() moves the flaps. Without text,
+            # whatever is underneath shows again.
+            data = parse_json_body(req)
+            if not isinstance(data.get("text"), str):
                 await async_http_send_json(conn, {"ok": False, "error": "No text provided."}, code="400 Bad Request")
+                return
+            t = rows.clean(data["text"])
+            lengths = current_lengths()
+            line, error = rows.parse_line(data.get("line"), lengths)
+            room = lengths[line - 1:line] if line else lengths
+            if not error and t and not rows.wrap(t, room)[1]:
+                error = rows.fit_error(room)
+            if error:
+                await async_http_send_json(conn, {"ok": False, "error": error}, code="400 Bad Request")
+                return
+            if t:
+                show_text(t, line)
+            elif line:
+                line_texts.pop(line, None)
+            else:
+                mode = MODE_LAYOUT
+                line_texts.clear()
+            status_line = "Ready."
+            compose_display()  # so the next /api/state already has the new text
+            dispatcher.changed = redisplay_pending = True
+            await async_http_send_json(conn, {"ok": True})
+
+        elif route == "/api/text/clear" and method == "POST":
+            # Takes text off one line, or every line; whatever is underneath
+            # shows again. Full-screen text isn't affected.
+            line = parse_json_body(req).get("line")
+            # A line that is gone from the display can still hold text.
+            if line not in line_texts:
+                line, error = rows.parse_line(line, current_lengths())
+                if error:
+                    await async_http_send_json(conn, {"ok": False, "error": error}, code="400 Bad Request")
+                    return
+            if line:
+                line_texts.pop(line, None)
+                status_line = "Line {} cleared".format(line)
+            else:
+                line_texts.clear()
+                status_line = "Lines cleared"
+            await refresh_display()
+            await async_http_send_json(conn, {"ok": True, "status": status_line})
 
         elif route == "/api/mode" and method == "POST":
             data = parse_json_body(req)
@@ -1788,39 +1830,51 @@ async def handle_request(conn):
                             await async_http_send_json(conn, {"ok": False, "error": "Unknown layout."}, code="400 Bad Request")
                             return
                         save_active_layout(requested)
-                dismiss_showing_reminders()
+                # Changes what's underneath: line texts and a reminder on one
+                # line stay.
+                if shown_reminder_line() == 0:
+                    dismiss_showing_reminders(0)
                 mode = MODE_LAYOUT
-                await render_active_layout()
-                status_line = "Switched to {}".format(active_layout_name)
+                status_line = base_status()
+                await refresh_display()
                 await async_http_send_json(conn, {"ok": True, "status": status_line})
             else:
                 await async_http_send_json(conn, {"ok": False, "error": "Unknown mode."}, code="400 Bad Request")
 
         elif route == "/api/home" and method == "POST":
+            # ERASE: everything goes, and the display stays blank until something
+            # new is shown. With the cache empty every module gets a blank, and
+            # since its coils are off it re-homes first (also a faulted one).
+            show_text("", 0)
+            status_line = "Erased"
+            compose_display()   # the UI shows it at once...
+            dispatcher.changed = True  # ...and flaps still moving go blank too
             async with mutation_lock:
-                await home_all()
-            status_line = "Homing..."
+                last_displayed_chars.clear()
+            await refresh_display()
             await async_http_send_json(conn, {"ok": True, "status": status_line})
 
         elif route == "/api/claude" and method == "POST":
             data = parse_json_body(req)
             prompt = data.get("prompt", "").strip()
+            lengths = current_lengths()
+            line, err = rows.parse_line(data.get("line"), lengths)
+            if err:
+                await async_http_send_json(conn, {"ok": False, "error": err}, code="400 Bad Request")
+                return
             if prompt:
                 prev_status = status_line
                 status_line = "Asking Claude..."
-                result, err = await call_claude(prompt)
+                result, err = await call_claude(prompt, lengths[line - 1:line] if line else lengths)
                 if err:
                     # Leave the display (and any showing reminder) as it was.
                     status_line = prev_status
-                    code = "400 Bad Request" if err == CLAUDE_NO_KEY_ERROR else "502 Bad Gateway"
+                    code = "400 Bad Request" if err in (CLAUDE_NO_KEY_ERROR, rows.fit_error([])) else "502 Bad Gateway"
                     await async_http_send_json(conn, {"ok": False, "error": err}, code=code)
                     return
-                dismiss_showing_reminders()  # a successful call replaces the showing reminder
-                last_text = result
-                mode = MODE_TEXT
-                async with mutation_lock:
-                    await print_string(last_text)
-                status_line = "Claude: {}".format(last_text)
+                show_text(result, line)
+                status_line = "Claude: {}".format(result)
+                await refresh_display()
                 await async_http_send_json(conn, {"ok": True, "status": status_line})
             else:
                 await async_http_send_json(conn, {"ok": False, "error": "No prompt provided."}, code="400 Bad Request")
@@ -1842,7 +1896,7 @@ async def handle_request(conn):
             })
 
         elif route == "/api/reminders" and method == "POST":
-            r, err = reminders.validate(parse_json_body(req), reminder_now(), cached_module_count, DISPLAY_CHARSET)
+            r, err = reminders.validate(parse_json_body(req), reminder_now(), current_lengths(), DISPLAY_CHARSET)
             if r is not None:
                 async with mutation_lock:
                     if len(current_reminders) >= reminders.MAX_REMINDERS:
@@ -1865,7 +1919,7 @@ async def handle_request(conn):
             if _reminder_index(rid) is None:
                 await async_http_send_json(conn, {"ok": False, "error": "Unknown reminder."}, code="404 Not Found")
                 return
-            r, err = reminders.validate(data, reminder_now(), cached_module_count, DISPLAY_CHARSET)
+            r, err = reminders.validate(data, reminder_now(), current_lengths(), DISPLAY_CHARSET)
             if err:
                 await async_http_send_json(conn, {"ok": False, "error": err}, code="400 Bad Request")
                 return
@@ -1898,7 +1952,7 @@ async def handle_request(conn):
         elif route == "/api/reminders/dismiss" and method == "POST":
             rid = parse_json_body(req).get("id")
             if rid is None:
-                rid = shown_reminder_id if mode == MODE_REMINDER else None
+                rid = shown_reminder["id"] if shown_reminder else None
                 if rid is None:
                     await async_http_send_json(conn, {"ok": False, "error": "No reminder is showing."}, code="400 Bad Request")
                     return
@@ -2092,25 +2146,52 @@ async def handle_request(conn):
             # In-memory only, no lock -- see the /api/state branch above.
             await async_http_send_json(conn, {
                 "char_per_row": char_per_row,
+                "row_align": row_align,
+                "reminder_line": reminder_line,
+                "rows": rows.describe(current_lengths(), row_align),
                 "module_count": cached_module_count,
                 "temp_sensor_present": sensor is not None,
             })
 
         elif route == "/api/setup/layout" and method == "POST":
+            # Every key is optional; an omitted one keeps its value.
             data = parse_json_body(req)
-            try:
-                value = int(data.get("char_per_row"))
-                if value != -1 and value < 1:
-                    raise ValueError()
-            except (TypeError, ValueError):
-                await async_http_send_json(conn, {"ok": False, "error": "char_per_row must be -1 or a positive integer."}, code="400 Bad Request")
-            else:
-                async with mutation_lock:
-                    save_char_per_row(value)
-                await async_http_send_json(conn, {"ok": True})
+            changes = {}
+            error = None
+            if "char_per_row" in data:
+                try:
+                    value = int(data["char_per_row"])
+                    if value != -1 and value < 1:
+                        raise ValueError()
+                    changes["char_per_row"] = value
+                except (TypeError, ValueError):
+                    error = "char_per_row must be -1 or a positive integer."
+            if "row_align" in data:
+                if data["row_align"] in rows.ALIGNS:
+                    changes["row_align"] = data["row_align"]
+                else:
+                    error = "row_align must be one of {}".format(", ".join(rows.ALIGNS))
+            if "reminder_line" in data and not error:
+                lengths = rows.geometry(cached_module_count, changes.get("char_per_row", char_per_row))
+                line, error = rows.parse_line(data["reminder_line"], lengths)
+                if not error:
+                    changes["reminder_line"] = line
+            if not changes and not error:
+                error = "Nothing to change."
+            if error:
+                await async_http_send_json(conn, {"ok": False, "error": error}, code="400 Bad Request")
+                return
+            async with mutation_lock:
+                ok = save_display_config(changes)
+            if not ok:
+                await async_http_send_json(conn, {"ok": False, "error": "Failed to save the row settings."}, code="500 Internal Server Error")
+                return
+            redisplay_pending = True  # the next tick redraws
+            await async_http_send_json(conn, {"ok": True})
 
         elif route == "/api/layouts" and method == "GET":
             sources = layout_sources()
+            lengths = current_lengths()
             await async_http_send_json(conn, {
                 "layouts": [
                     {
@@ -2118,6 +2199,7 @@ async def handle_request(conn):
                         "template": entry["template"],
                         "align": layout_align_cache[entry["name"]],
                         "required_width": layout_required_width_cache[entry["name"]],
+                        "fits": layout.split_rows(layout_tokens_cache[entry["name"]], lengths)[1],
                         "available": layout.available(layout_tokens_cache[entry["name"]], sources),
                     }
                     for entry in current_layouts
@@ -2191,8 +2273,8 @@ async def handle_request(conn):
 
             async with mutation_lock:
                 save_layouts(clean_layouts, active)
-            if mode == MODE_LAYOUT:
-                await render_active_layout()
+            if layout_visible():
+                await refresh_display()
 
             await async_http_send_json(conn, {"ok": True})
 
@@ -2252,6 +2334,8 @@ async def update_led():
                 # rebooted) must not be skipped as "unchanged".
                 for a in new_addresses:
                     last_displayed_chars.pop(a, None)
+            if set(addresses) != known_module_addresses:
+                # The rows changed shape, so everything may have to move.
                 redisplay_pending = True
             known_module_addresses = set(addresses)
             # Re-read only the modules currently flagged as faulted (usually
@@ -2297,7 +2381,7 @@ async def tick():
     redisplay = redisplay_pending
     redisplay_pending = False
 
-    if mode == MODE_LAYOUT:
+    if layout_visible():
         tokens = layout_tokens_cache[active_layout_name]
         lt = time.localtime(now + tz.get_offset(current_timezone))
         current_minutes = lt[4]
@@ -2315,10 +2399,9 @@ async def tick():
         if sensor_src.expire(now_ms) and layout.uses_sensor(tokens):
             needs_render = True
         if needs_render:
-            await render_active_layout()
-    elif redisplay and last_text:
-        async with mutation_lock:
-            await print_string(last_text)
+            await refresh_display()
+    elif redisplay:
+        await refresh_display()
 
     # Periodic NTP re-sync
     if now >= next_ntp_sync:

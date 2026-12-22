@@ -5,6 +5,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 import reminders as rm  # noqa: E402
+import rows  # noqa: E402
 
 CHARSET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-!?/\xb0"
 
@@ -151,7 +152,7 @@ class ValidateTests(unittest.TestCase):
     NOW = rm.parse_datetime("2026-09-26 12:00")
 
     def check(self, data, count=12):
-        return rm.validate(data, self.NOW, count, CHARSET)
+        return rm.validate(data, self.NOW, [count], CHARSET)
 
     def assertError(self, data, fragment, count=12):
         r, err = self.check(data, count)
@@ -178,7 +179,7 @@ class ValidateTests(unittest.TestCase):
     def test_errors(self):
         self.assertError({"time": "08:00"}, "Text is required")
         self.assertError({"text": "HI @", "time": "08:00"}, "can't show: @")
-        self.assertError({"text": "TOO LONG TEXT", "time": "08:00"}, "only has 12")
+        self.assertError({"text": "TOO LONG TEXT", "time": "08:00"}, rows.fit_error([12]))
         self.assertError({"text": "HI", "repeat": "hourly", "time": "08:00"}, "repeat must be")
         self.assertError({"text": "HI", "start_date": "2026-02-30", "time": "08:00"}, "start_date")
         self.assertError({"text": "HI", "time": "8am"}, "time must be")
@@ -213,6 +214,14 @@ class ValidateTests(unittest.TestCase):
         self.assertError({"text": "HI", "repeat": "daily", "start_date": "2020-01-01", "time": "00:00",
                            "expires": "2020-01-02 00:00"}, "already in the past")
 
+    def test_text_wraps_over_rows(self):
+        base = {"time": "09:30", "start_date": "2026-09-30"}
+        r, err = rm.validate(dict(base, text="take the\r\nbins out"), self.NOW, [8, 16], CHARSET)
+        self.assertIsNone(err)
+        self.assertEqual(r["text"], "TAKE THE\nBINS OUT")
+        _, err = rm.validate(dict(base, text="A\nB\nC"), self.NOW, [8, 16], CHARSET)
+        self.assertEqual(err, rows.fit_error([8, 16]))
+
 
 class SanitizeTests(unittest.TestCase):
     def cfg(self, reminders_list, next_id=None):
@@ -227,6 +236,10 @@ class SanitizeTests(unittest.TestCase):
 
     def test_reminders_not_a_list_yields_empty(self):
         self.assertEqual(rm.sanitize({"reminders": 5}), ([], 1))
+
+    def test_text_too_long_for_the_display_is_kept(self):
+        kept, _ = rm.sanitize(self.cfg([rem(text="X" * 40)]))
+        self.assertEqual(kept[0]["text"], "X" * 40)
 
     def test_valid_entry_is_kept(self):
         kept, next_id = rm.sanitize(self.cfg([rem()]))

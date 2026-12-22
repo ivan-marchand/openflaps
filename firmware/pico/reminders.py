@@ -7,6 +7,8 @@
 # to_ts() -- never from time.mktime(), whose epoch differs between MicroPython
 # ports and CPython. main.py converts time.localtime() fields with to_ts().
 
+import rows
+
 REPEATS = ("once", "daily", "weekly", "monthly", "yearly")
 MAX_REMINDERS = 20
 MAX_DURATION = 1440  # minutes
@@ -267,20 +269,21 @@ def finished(r, now):
     return end is not None and now >= end
 
 
-def validate(data, now, module_count, charset):
+def validate(data, now, lengths, charset):
     """Normalize a client-supplied reminder. Returns (reminder, None) or
-    (None, error). The result has no `id` / `dismissed`; the caller adds them."""
+    (None, error). `lengths` are the display's rows (rows.geometry()). The
+    result has no `id` / `dismissed`; the caller adds them."""
     if not isinstance(data, dict):
         return None, "Expected a JSON object."
     text = data.get("text")
     if not isinstance(text, str) or not text.strip():
         return None, "Text is required."
-    text = text.upper()
-    bad = sorted(set(c for c in text if c not in charset))
+    text = rows.clean(text)
+    bad = sorted(set(c for c in text if c not in charset and c != "\n"))
     if bad:
         return None, "Text contains characters the display can't show: {}".format("".join(bad))
-    if len(text) > module_count:
-        return None, "Text is {} characters but the display only has {}.".format(len(text), module_count)
+    if not rows.wrap(text, lengths)[1]:
+        return None, rows.fit_error(lengths)
 
     repeat = data.get("repeat") or "once"
     if repeat not in REPEATS:

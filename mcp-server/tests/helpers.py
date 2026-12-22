@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
 from pydantic import AnyUrl
 
-from mcp.server.auth.provider import AuthorizationParams
+from mcp.server.auth.middleware.auth_context import auth_context_var
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.auth.provider import AccessToken, AuthorizationParams
 from mcp.shared.auth import OAuthClientInformationFull
 from mcp_server.config import Config
 from mcp_server.google_oidc import GoogleIdentity
@@ -80,3 +83,13 @@ def make_config(tmp_path: Path) -> Config:
         users_path=tmp_path / "users.json",
         port=8420,
     )
+
+
+@contextmanager
+def signed_in(scope: str):
+    token = AccessToken(token="t", client_id="c", scopes=[scope], subject="someone@gmail.com")
+    reset = auth_context_var.set(AuthenticatedUser(token))
+    try:
+        yield
+    finally:
+        auth_context_var.reset(reset)

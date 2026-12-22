@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -7,12 +8,14 @@ import httpx
 import pytest
 
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp_server.auth import SCOPE_ADMIN
 from mcp_server.pico_client import PicoClient
 from mcp_server.server import DISPLAY_CHARSET, build_app, build_server
-from tests.helpers import FakeOIDC, make_config
+from tests.helpers import FakeOIDC, make_config, signed_in
 
 EXPECTED_TOOL_NAMES = {
     "set_text",
+    "clear_text",
     "set_layout",
     "home",
     "ask_claude",
@@ -125,57 +128,73 @@ async def test_tool_error_surfaces_the_actual_pico_error(tmp_path: Path):
     assert "Pico API error (500)" in message
 
 
-def _state_only_pico_client(module_count: int, char_per_row: int) -> PicoClient:
+FIT_ERROR = "Text doesn't fit: the display has rows of 8 and 16 characters, top to bottom."
+
+
+def recording_server(tmp_path: Path, status: int = 200, body: dict | None = None):
+    """A server whose fake Pico records (path, JSON body) and always answers the same."""
+    seen = []
+
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/state", "set_text should not call the Pico beyond GET /api/state when rejecting"
-        return httpx.Response(200, json={"module_count": module_count, "char_per_row": char_per_row})
+        seen.append((request.url.path, json.loads(request.read() or b"null")))
+        return httpx.Response(status, json=body or {"ok": True, "status": "Displayed: HELLO"})
 
-    transport = httpx.MockTransport(handler)
-    return PicoClient("http://pico.local", client=httpx.Client(base_url="http://pico.local", transport=transport))
+    http_client = httpx.Client(base_url="http://pico.local", transport=httpx.MockTransport(handler))
+    return build_server(make_config(tmp_path), pico_client=PicoClient("http://pico.local", client=http_client)), seen
 
 
-async def test_set_text_rejects_text_too_long_for_a_single_row(tmp_path: Path):
-    pico_client = _state_only_pico_client(module_count=8, char_per_row=-1)
-    server = build_server(make_config(tmp_path), pico_client=pico_client)
+@pytest.mark.parametrize(
+    ("tool", "args", "path", "body"),
+    [
+        ("set_text", {"text": "HI\nYOU"}, "/api/text", {"text": "HI\nYOU"}),
+        ("set_text", {"text": "LUNCH", "line": 2}, "/api/text", {"text": "LUNCH", "line": 2}),
+        ("ask_claude", {"prompt": "hi"}, "/api/claude", {"prompt": "hi"}),
+        ("ask_claude", {"prompt": "hi", "line": 1}, "/api/claude", {"prompt": "hi", "line": 1}),
+        ("clear_text", {}, "/api/text/clear", {}),
+        ("clear_text", {"line": 1}, "/api/text/clear", {"line": 1}),
+        ("save_layout", {"char_per_row": 16}, "/api/setup/layout", {"char_per_row": 16}),
+        ("save_layout", {"row_align": "left"}, "/api/setup/layout", {"row_align": "left"}),
+        ("save_layout", {"reminder_line": 0}, "/api/setup/layout", {"reminder_line": 0}),
+    ],
+)
+async def test_tools_send_only_what_was_given(tmp_path: Path, tool, args, path, body):
+    server, seen = recording_server(tmp_path)
+
+    with signed_in(SCOPE_ADMIN):  # save_layout is admin-only
+        await server.call_tool(tool, args)
+
+    assert seen == [(path, body)]
+
+
+async def test_save_layout_needs_a_setting(tmp_path: Path):
+    server, seen = recording_server(tmp_path)
+
+    with signed_in(SCOPE_ADMIN), pytest.raises(ToolError, match="at least one"):
+        await server.call_tool("save_layout", {})
+
+    assert seen == []
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [("set_text", {"text": "TOO LONG"}), ("create_reminder", {"text": "TOO LONG", "time": "08:00"})],
+)
+async def test_text_that_does_not_fit_reports_the_rows(tmp_path: Path, tool, args):
+    server, _ = recording_server(tmp_path, 400, {"ok": False, "error": FIT_ERROR})
 
     with pytest.raises(ToolError) as exc_info:
-        await server.call_tool("set_text", {"text": "TOO LONG TEXT"})
+        await server.call_tool(tool, args)
 
-    message = str(exc_info.value)
-    assert "13 characters" in message
-    assert "8 characters available" in message
-    assert "single row" in message
+    assert FIT_ERROR in str(exc_info.value)
 
 
-async def test_set_text_rejects_text_too_long_and_reports_row_breakdown(tmp_path: Path):
-    pico_client = _state_only_pico_client(module_count=16, char_per_row=8)
-    server = build_server(make_config(tmp_path), pico_client=pico_client)
+async def test_geometry_is_explained_where_it_is_returned(tmp_path: Path):
+    server, _ = recording_server(tmp_path)
 
-    with pytest.raises(ToolError) as exc_info:
-        await server.call_tool("set_text", {"text": "THIS TEXT IS DEFINITELY TOO LONG"})
+    descriptions = {tool.name: tool.description for tool in await server.list_tools()}
 
-    message = str(exc_info.value)
-    assert "16 characters available" in message
-    assert "2 row(s) of up to 8 characters each" in message
-
-
-async def test_set_text_succeeds_when_text_fits(tmp_path: Path):
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/state":
-            return httpx.Response(200, json={"module_count": 8, "char_per_row": -1})
-        if request.url.path == "/api/text":
-            return httpx.Response(200, json={"ok": True, "status": "Displayed: HELLO"})
-        raise AssertionError(f"unexpected request path {request.url.path}")
-
-    transport = httpx.MockTransport(handler)
-    http_client = httpx.Client(base_url="http://pico.local", transport=transport)
-    pico_client = PicoClient("http://pico.local", client=http_client)
-    server = build_server(make_config(tmp_path), pico_client=pico_client)
-
-    result = await server.call_tool("set_text", {"text": "HELLO"})
-
-    assert result.is_error is False
-    assert "Displayed: HELLO" in result.content[0].text
+    for name in ("get_state", "get_layout"):
+        assert "offset + 1" in descriptions[name]
 
 
 async def test_set_text_rejects_unsupported_characters(tmp_path: Path):

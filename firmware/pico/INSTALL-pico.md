@@ -37,18 +37,14 @@ Requires `mpremote` (`pip install mpremote`).
 
 **Option B — manual upload via Thonny**
 
-1. Open Thonny and connect to the Pico (bottom-right interpreter selector)
-2. Upload the following files to the Pico's root:
-   - `firmware/pico/main.py`
-   - `firmware/pico/tz.py`
-   - `firmware/pico/layout.py`
-   - `firmware/pico/reminders.py`
-   - `firmware/pico/bme280.py`
-   - `firmware/pico/index.html`
-   - `firmware/pico/setup.html`
-   - `firmware/pico/assets/index.js`
-   - `firmware/pico/assets/index.css`
-3. Press the **Stop/Restart** button in Thonny
+1. Compile the modules on your computer with `./deploy.sh --build` (in `firmware/pico/`)
+2. Open Thonny and connect to the Pico (bottom-right interpreter selector)
+3. Upload the following files from `firmware/pico/` to the Pico's root (keep the `assets` folder):
+   - `main.py`
+   - `app.mpy`, `tz.mpy`, `rows.mpy`, `layout.mpy`, `reminders.mpy`, `bme280.mpy`, `refresh.mpy`, `dispatch.mpy`
+   - `index.html`, `favicon.svg`, `setup.html`
+   - `assets/index.js`, `assets/index.css`
+4. Press the **Stop/Restart** button in Thonny
 
 ---
 

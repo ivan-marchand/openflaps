@@ -17,6 +17,10 @@ class PicoAPIError(RuntimeError):
         self.status_code = status_code
 
 
+def _line(line: int) -> dict[str, int]:
+    return {"line": line} if line else {}
+
+
 class PicoClient:
     def __init__(self, base_url: str, client: httpx.Client | None = None):
         self._base_url = base_url.rstrip("/")
@@ -28,7 +32,7 @@ class PicoClient:
         # predecessor's dispatch (~9-14s, measured worst case on an
         # 8-module display) AND then running its own dispatch of the same
         # order (set_text/home/set_layout all end in a locked
-        # print_string() dispatch; home_all() re-homes every module
+        # display dispatch; home() re-homes every module
         # regardless of whether it changed, so if anything it's the
         # longest single op). 30s comfortably covers one queued
         # predecessor plus the call's own worst-case dispatch. ask_claude
@@ -75,8 +79,12 @@ class PicoClient:
     def get_state(self) -> Any:
         return self._get("/api/state")
 
-    def set_text(self, text: str) -> Any:
-        return self._post("/api/text", {"text": text})
+    # line: 1 is the top row, 0 the full screen (for clear_text, every line).
+    def set_text(self, text: str, line: int = 0) -> Any:
+        return self._post("/api/text", {"text": text, **_line(line)})
+
+    def clear_text(self, line: int = 0) -> Any:
+        return self._post("/api/text/clear", _line(line))
 
     def set_layout(self, layout_name: str | None = None) -> Any:
         body: dict[str, Any] = {"mode": "layout"}
@@ -87,13 +95,13 @@ class PicoClient:
     def home(self) -> Any:
         return self._post("/api/home")
 
-    def ask_claude(self, prompt: str) -> Any:
+    def ask_claude(self, prompt: str, line: int = 0) -> Any:
         # /api/claude no longer closes the connection early -- the whole
         # Claude round-trip now happens inside this one request (measured
         # ~14s live, and the Pico's own two 15s asyncio.wait_for phases put
         # the ceiling above 30s), so the default 10s client timeout would
         # spuriously raise PicoUnreachableError.
-        return self._request("POST", "/api/claude", json={"prompt": prompt}, timeout=60.0)
+        return self._request("POST", "/api/claude", json={"prompt": prompt, **_line(line)}, timeout=60.0)
 
     # Setup/config
     def save_api_key(self, key: str) -> Any:
@@ -114,8 +122,8 @@ class PicoClient:
     def get_layout(self) -> Any:
         return self._get("/api/layout")
 
-    def save_layout(self, char_per_row: int) -> Any:
-        return self._post("/api/setup/layout", {"char_per_row": char_per_row})
+    def save_layout(self, settings: dict[str, Any]) -> Any:
+        return self._post("/api/setup/layout", settings)
 
     def get_layouts(self) -> Any:
         return self._get("/api/layouts")

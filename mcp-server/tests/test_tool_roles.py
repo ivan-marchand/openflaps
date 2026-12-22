@@ -1,20 +1,17 @@
-from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
 import pytest
 
-from mcp.server.auth.middleware.auth_context import auth_context_var
-from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
-from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_server.auth import SCOPE_ADMIN, SCOPE_MANAGE
 from mcp_server.pico_client import PicoClient
 from mcp_server.server import ADMIN_ONLY_TOOLS, MANAGER_TOOLS, build_server
-from tests.helpers import make_config
+from tests.helpers import make_config, signed_in
 
 TOOL_ARGS = {
     "set_text": {"text": "HI"},
+    "clear_text": {},
     "set_layout": {},
     "home": {},
     "ask_claude": {"prompt": "hello"},
@@ -38,16 +35,6 @@ TOOL_ARGS = {
     "delete_reminder": {"reminder_id": "r1"},
     "dismiss_reminder": {},
 }
-
-
-@contextmanager
-def signed_in(scope: str):
-    token = AccessToken(token="t", client_id="c", scopes=[scope], subject="someone@gmail.com")
-    reset = auth_context_var.set(AuthenticatedUser(token))
-    try:
-        yield
-    finally:
-        auth_context_var.reset(reset)
 
 
 def make_server(tmp_path: Path):
