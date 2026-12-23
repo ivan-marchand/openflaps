@@ -1,6 +1,7 @@
 # PCBs
 
-The three circuit boards of an OpenFlaps display. Each folder has, as exported from EasyEDA:
+The circuit boards of an OpenFlaps display: three main boards, plus a small optional adapter.
+Each board's folder has, as exported from EasyEDA:
 
 - `Gerber_PCB_<Board>.zip`: the Gerbers and drill files to send to a PCB fab;
 - `BOM_PCB_<Board>`: the bill of materials;
@@ -16,6 +17,7 @@ reading here. Part numbers are LCSC's.
 | Controller | [`controller/`](controller/) | 1 per character | ATtiny84 + ULN2003 stepper driver; drives the motor, reads the limit switch and the button, talks I²C | Character PCB |
 | Daisy Chain | [`daisy-chain/`](daisy-chain/) | 1 per block of 4 characters | Strip across the back of the block: carries 5 V and the I²C bus to each character | Backboard PCB |
 | Pico Controller | [`pico-controller/`](pico-controller/) | 1 per display | Holds the Pico W; 5 V barrel-jack input, 8 5 V outputs, headers for the I²C level converter, 2 accessory I²C connectors (e.g. the BME280 sensor) | Pico PCB |
+| Pico Connector (**optional**) | [`pico-connector/`](pico-connector/) | 1 per display | Small I²C adapter between the Pico Controller and the first Daisy Chain, in place of the short I²C cable; a cleaner fit in a tight spot | Pico Connector PCB (step 15) |
 
 | Controller | Pico Controller |
 |---|---|
@@ -25,14 +27,20 @@ reading here. Part numbers are LCSC's.
 |---|---|
 | ![Daisy Chain, top](daisy-chain/Render_PCB_Daisy_Chain_top.png) | ![Daisy Chain, bottom](daisy-chain/Render_PCB_Daisy_Chain_bottom.png) |
 
+| Pico Connector (optional), top and bottom |
+|---|
+| ![Pico Connector](pico-connector/Render_PCB_Pico_Connector.png) |
+
 Schematics: [Controller](controller/Schematic_PCB_Controller.pdf) ·
 [Daisy Chain](daisy-chain/Schematic_PCB_Daisy_Chain.pdf) ·
-[Pico Controller](pico-controller/Schematic_PCB_Pico_Controller.pdf)
+[Pico Controller](pico-controller/Schematic_PCB_Pico_Controller.pdf) ·
+[Pico Connector](pico-connector/Schematic_PCB_Pico_Connector.pdf)
 
 ## Ordering
 
-All three boards can be made **and assembled** by a PCB fab (JLCPCB, PCBWay, …); no design
-software is needed. All three are 2-layer boards.
+All three main boards can be made **and assembled** by a PCB fab (JLCPCB, PCBWay, …); no design
+software is needed. All three are 2-layer boards, and so is the optional Pico Connector,
+ordered the same way.
 
 1. Upload the Gerber zip as-is.
 2. Turn on assembly, then upload the BOM and the pick-and-place file (the `.xlsx` files). The
@@ -62,6 +70,13 @@ Per board:
   [this pack of 10 on Amazon](https://www.amazon.com/dp/B08C9PFVGP) (VKLSVAN). Solder its male
   pin headers onto it if they come loose. The Pico Controller is also simple enough to mill on a
   home CNC router and solder by hand, which is what the author did.
+- **Pico Connector** (optional) is a 12.5 × 18 mm through-hole board that only carries SDA and
+  SCL, with its three 2-pin, 2.54 mm headers on the bottom: a vertical female `PICOIN` that goes
+  onto the Pico Controller's I²C header, a right-angle male `OUT1` that plugs into the Daisy
+  Chain's `I2CIN`, and a right-angle female `OUT2`, a spare output. Pick bottom-side assembly on
+  the quote, or order it bare and solder the headers yourself; it's also easy to mill on a small
+  CNC router, as the author did. You can skip it and use the short I²C cable from step 14 of the
+  assembly guide instead.
 
 **Check the part numbers on the quote.** One BOM line uses EasyEDA's own `C99…` supplier
 number rather than a regular LCSC part: `C9900002556`, the 5 V outputs on the Pico Controller.

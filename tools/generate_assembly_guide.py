@@ -2,12 +2,15 @@
 """
 Regenerate the illustrated assembly guide from the STL files and the CAD assemblies.
 
-The guide has three parts, each drawn from its own CAD assembly (3MF export):
+The guide follows the assembly video's 18 steps, in three parts (build one character, the
+first block of four, add more characters), plus two optional steps in Part 4 (a second row, an
+indoor sensor). Its figures come from three CAD assemblies (3MF export):
   --character  one finished character                (Part 1, steps 3-10)
-  --four       four characters joined together       (Part 2)
-  --pico       the first set of characters + Pico    (Part 3)
+  --four       four characters joined together       (Part 2, step 13)
+  --pico       the first character + Pico case       (Part 2, steps 11-12; the finished display)
 Pass only the ones you want re-rendered. A stage without a 3MF keeps its old images.
-Until the Part 2 / Part 3 assemblies exist, pass the older Full Assembly for them.
+Parts 2 to 4 also cover cables, pairing, back covers, end caps, a second row and the sensor;
+those steps have photos or text only, no CAD figures.
 
 Writes:
   mechanical/images/*.png          figures, rendered from mechanical/stl/ and the 3MFs
@@ -87,19 +90,27 @@ PRINTED = [
     ("Right Wheel", "Split Flap Character - Right Wheel.stl", "1 per character", "4", (120, 124, 150)),
     ("Limit Switch Support", "Split Flap Character - Limit Switch Support.stl", "1 per character", "3", (190, 110, 215)),
     ("Flap", "Split Flap Character - Flap.stl", "{FLAPS} per character", "5", (245, 245, 245)),
-    ("Wheel 50", "Gear 50x30 - Wheel 50.stl", "1 per character", "8", (235, 200, 55)),
-    ("Stepper 30", "Gear 50x30 - Stepper 30.stl", "1 per character", "8", (235, 200, 55)),
-    ("Gear Spacer", "Split Flap Character - Stepper Motor Gear Spacer.stl", "1 per character", "8", (40, 190, 190)),
+    ("Wheel 50", "Gear 50x30 - Wheel 50.stl", "1 per character", "7", (235, 200, 55)),
+    ("Stepper 30", "Gear 50x30 - Stepper 30.stl", "1 per character", "7", (235, 200, 55)),
+    ("Gear Spacer", "Split Flap Character - Stepper Motor Gear Spacer.stl", "1 per character", "7", (40, 190, 190)),
     ("Lid", "Split Flap Character - Lid.stl", "1 per character", "10", (90, 150, 225)),
     ("Front Connector Peg", "Split Flap Character - Front Connector Peg.stl", "4 per character, none on the one next to the Pico case", "10", (240, 90, 110)),
-    ("Character Attachment Clip", "Split Flap Character - Character Attachment Clip.stl", "2 per joint between characters (top and bottom)", "12", (240, 90, 110)),
-    ("Pico Case", "Split Flap Character - Pico Case.stl", "1 per display", "14", (120, 190, 130)),
-    ("Pico Case Lid", "Split Flap Character - Pico Case Lid.stl", "1 per display", "14", (70, 160, 100)),
+    ("Character Attachment Clip", "Split Flap Character - Character Attachment Clip.stl",
+     "2 per joint (top and bottom): between characters, between blocks, and on the end cap away from the Pico case",
+     "13, 16, 17", (240, 90, 110)),
+    ("Pico Case", "Split Flap Character - Pico Case.stl", "1 per row (only the top one holds the Pico PCB)", "11, 19", (120, 190, 130)),
+    ("Pico Case Lid", "Split Flap Character - Pico Case Lid.stl", "1 per row", "17, 19", (70, 160, 100)),
+    ("Back Cover", "Split Flap Character - Back Cover.stl", "1 per block of 4 (optional)", "16", (60, 60, 70)),
+    ("Backboard End Cap", "Split Flap Character - Backboard End Cap.stl", "1 per row, on the end away from the Pico case (optional)", "17, 19", (90, 150, 225)),
+    ("Button Press Tool", "Split Flap Character - Button Press Tool.stl", "1 (tool)", "9, 15, 18", (235, 200, 55)),
+    ("Clip Remover Tool", "Split Flap Character - Clip Remover Tool.stl", "1 (tool)", "16, 19", (235, 200, 55)),
+    ("Double Character Attachment Clip", "Split Flap Character - Double Character Attachment Clip.stl",
+     "1 per block of 4 in the bottom row; only for a second row (optional)", "19", (240, 90, 110)),
 ]
 # 3MF bodies to ignore: the Rail is out of the design for now (its STL was removed).
 IGNORED_BODIES = {"Rail"}
-# Same, by the board tag EasyEDA ends a body's name with: the small board at the back of the Pico case,
-# hidden until the guide covers it.
+# Same, by the board tag EasyEDA ends a body's name with: the optional Pico Connector PCB,
+# which only goes on in step 15, after the Pico case figure.
 IGNORED_BOARD_TAGS = ("~Gjse",)
 FLAT_GEARS = {"Wheel 50", "Stepper 30"}  # STLs are laid flat; the 3MF says where they sit
 # 3MF body name -> PRINTED key (the CAD names are the key or the STL name without its prefix)
@@ -129,7 +140,7 @@ FLAP_DECAL_COLOR = (245, 245, 245)
 # "<char>_top_front" / "<char>_bottom_back" decal, named flap_<n>_<top><bottom>.3mf.
 # FLAP_GLYPH_FIRST=1 and FLAP_FAN_COUNT=45 load all 45, in the order they're actually pegged on
 # (see Step 5's own text). Everywhere else that shows a built wheel
-# (RealFlaps) uses just the couple of flaps the CAD assembly itself carries, for legibility —
+# (RealFlaps) uses just the two flaps in the front window, showing an "A", for legibility —
 # see the note in the template about that.
 FLAP_GLYPH_FIRST = 1
 FLAP_FAN_COUNT = 45  # = all of them; must match the --flap-glyphs load below
@@ -147,8 +158,11 @@ FLAP_START_ANGLE = 91.0
 # The two flaps the Character Assembly carries, sitting in the front window: each is the Flap STL
 # turned about X (degrees, about its own centre), with its centre at this offset (mm) from the
 # Left Wheel's centre. Fitted exactly (0 mm error) from Character Assembly.3mf; used to draw the
-# same two flaps in assemblies that have none (see Library.real_flaps()).
+# same two flaps in every figure, with real printed ones (see Library.real_flaps()).
 SAMPLE_FLAPS = [(175.0, (-0.2, -21.762, 12.994)), (355.0, (-0.2, -23.659, -7.417))]
+# The printed flaps to put there, upper then lower, so the window reads "A": flap_44 has the top
+# half of A on its front, and flap_45, turned over, has the bottom half on its back.
+SAMPLE_GLYPHS = (44, 45)
 
 # Screws, nuts and washers are found by name in the 3MF and sorted into groups by kind,
 # size, length (screws) and where they sit along X. First matching group wins.
@@ -156,17 +170,17 @@ FASTENER_RE = re.compile(r"\b(screw|bolt|nut|washer)\b", re.I)
 FASTENER_COLORS = {"screw": (45, 45, 55), "bolt": (45, 45, 55), "nut": (230, 170, 40), "washer": (190, 190, 200)}
 FASTENER_GROUPS = [
     dict(id="pico-pcb-screws", stage="pico", kind="screw", size="M3", length=8, x=(10, None),
-         note="Fasten the Pico PCB to the standoffs in the Pico Case (step 14)."),
+         note="Fasten the Pico PCB to the standoffs in the Pico Case (step 11)."),
     # the case and lid screws can be the same size, so they're told apart by position: the case
     # screws sit near the Frame (centre ~25 mm out from its middle), the lid screws ~44 mm out
     dict(id="pico-corner-screws", stage="pico", kind="screw", size="M3", x=(10, 35),
-         note="Fasten the Pico Case to the Frame at its four corners, into the corner nuts (step 14)."),
+         note="Fasten the Pico Case to the Frame at its four corners, into the corner nuts (step 12)."),
     dict(id="pico-pcb-nuts", stage="pico", kind="nut", size="M3", x=(15, 22.5),
-         note="In the Pico Case standoffs, under the Pico PCB (step 14)."),
+         note="In the Pico Case standoffs, under the Pico PCB (step 11)."),
     dict(id="pico-lid-screws", stage="pico", kind="screw", size="M3", x=(35, None),
-         note="Hold the Pico Case Lid, at its top, bottom and front (step 14)."),
+         note="Hold the Pico Case Lid, at its top and bottom (step 17)."),
     dict(id="pico-lid-nuts", stage="pico", kind="nut", size="M3", x=(22.5, None),
-         note="In the slots in the Pico Case walls, behind the lid screws (step 14)."),
+         note="In the slots in the Pico Case walls, behind the lid screws (step 17)."),
     dict(id="switch-screws", kind="screw", size="M2", length=12, note="Mount the micro limit switch on the Limit Switch Support (step 3)."),
     dict(id="switch-nuts", kind="nut", size="M2", x=(None, 0), note="In the hex pockets of the Limit Switch Support (step 3)."),
     dict(id="wheel-screws", kind="screw", size="M2", length=8, note="Fasten the Right Wheel to the Left Wheel (step 4)."),
@@ -188,8 +202,8 @@ STAGES = {  # how quantities are worded, and how many finished characters' worth
 # Each figure: stage, file, view (azimuth, elevation), size, parts, [pad], [labels].
 # A part is (key, (dx, dy, dz) explode offset in mm, label number or None). Keys: a PRINTED
 # key, a HARDWARE_PARTS key, "fasteners:<group id>", "Flaps" (illustrates inserting all of them,
-# via flaps() — Step 5's own figures only) or "RealFlaps" (the couple already authored in the
-# assembly, used everywhere else the wheel appears already loaded).
+# via flaps() — Step 5's own figures only) or "RealFlaps" (the two in the front window,
+# showing an "A", used everywhere else the wheel appears already loaded).
 # Numbers must match the legends in assembly-guide.md.tmpl.
 # Camera: azimuth 0 = looking at the front window (along +Y), negative azimuth swings
 # round to the +X side. Z is up.
@@ -224,10 +238,6 @@ FIGURES = [
          parts=[("Frame", Z, 1)] + [(k, (52, 0, 0), 2 if k == "Left Wheel" else None) for k in WHEEL]),
     dict(stage="character", file="06b-frame-nuts.png", view=(150, 22), size=900,
          parts=[("Frame", Z, None), ("fasteners:motor-nuts", (-30, 0, 0), 1)]),
-    dict(stage="character", file="06c-motor.png", view=(-58, 16), size=1300,
-         parts=[(k, Z, None) for k in ["Frame"] + WHEEL]
-         + [("Motor", (42, 0, 0), 1)]  # bare motor only — the gears go on afterward, in step 8
-         + [("fasteners:motor-screws", (68, 0, 0), 2)]),
     dict(stage="character", file="07-pcb.png", view=(-30, 22), size=1300,
          parts=[(k, Z, None) for k in INNER] + [("Character PCB", (0, 0, 70), 1)]),
     dict(stage="character", file="08-cable.png", view=(-55, 38), size=1300,
@@ -239,7 +249,7 @@ FIGURES = [
          parts=[(k, Z, None) for k in INNER + ["Character PCB", "Cable", "fasteners:corner-nuts"]]
          + [("Lid", (38, 0, 0), 1), ("Front Connector Peg", (62, 0, 0), 2), ("fasteners:corner-screws", (86, 0, 0), 3)]),
 ]
-CHAR_OUTSIDE = ["Frame", "Lid", "Front Connector Peg", "fasteners:corner-screws"]
+CHAR_OUTSIDE = INNER + ["Lid", "Front Connector Peg", "fasteners:corner-screws"]
 FIGURES += [
     dict(stage="character", file="10a-character-front.png", view=(-30, 22), size=900, labels=False,
          parts=[(k, Z, None) for k in CHAR_OUTSIDE]),
@@ -248,10 +258,13 @@ FIGURES += [
 ]
 
 
-CHAIN_OUTSIDE = ["Frame", "Lid", "Front Connector Peg", "fasteners:corner-screws"]
+CHAIN_OUTSIDE = INNER + ["Lid", "Front Connector Peg", "fasteners:corner-screws"]
 # The first character (+X end, index 0) takes the Pico case instead of Front Connector Pegs, so leave its off
 CHAIN = [f"{k}@{i}" for i in range(4) for k in CHAIN_OUTSIDE
          if not (i == 0 and k in ("Front Connector Peg", "fasteners:corner-screws"))]
+# The clips at the three joints. The Daisy Chain also has the End Cap's own two (step 17), which sit past
+# the last Frame, so chain_index() files them under character 0; that keeps them out of step 13.
+JOINT_CLIPS = [1, 2, 3]
 # A reminder cutaway of one character's wheel, with the same parts as Part 1's own figures
 CHAIN_INNER_MINI = [f"{k}@0" for k in INNER]
 FIGURES += [
@@ -261,25 +274,34 @@ FIGURES += [
          parts=[(k, (-int(k.partition("@")[2]) * 60, 0, 0), 1 if k == "Front Connector Peg@1" else None) for k in CHAIN]),
     dict(stage="four", file="13-chain-clips.png", view=(-38, 30), size=1300,
          parts=[(k, Z, None) for k in CHAIN]
-         + [("Character Attachment Clip^top", (0, 0, 40), 1), ("Character Attachment Clip^bottom", (0, 0, -40), 2)]),
+         + [(f"Character Attachment Clip^{edge}@{i}", (0, 0, dz), n if i == 1 else None)
+            for edge, dz, n in (("top", 40, 1), ("bottom", -40, 2)) for i in JOINT_CLIPS]),
     dict(stage="four", file="14-chain-backboard.png", view=(150, 22), size=1300,
-         parts=[(k, Z, None) for k in CHAIN + ["Character Attachment Clip"]] + [("Backboard PCB", (0, 60, 0), 1)]),
+         parts=[(k, Z, None) for k in CHAIN + [f"Character Attachment Clip@{i}" for i in JOINT_CLIPS]] + [("Backboard PCB", (0, 60, 0), 1)]),
     dict(stage="four", file="15a-chain-front.png", view=(-30, 22), size=900, labels=False,
          parts=[(k, Z, None) for k in CHAIN] + [("Backboard PCB", Z, None)]),
     dict(stage="four", file="15b-chain-back.png", view=(150, 22), size=900, labels=False,
          parts=[(k, Z, None) for k in CHAIN] + [("Backboard PCB", Z, None)]),
-    dict(stage="pico", file="16-pico-wheel.png", view=(-30, 22), size=1300,
-         parts=[(k, Z, 1 if k == "RealFlaps" else None) for k in INNER]),
+    # a further block: it keeps its pegs. The cover's lips hook into the Frames and its closed end has pegs
+    # for the +X character's square holes, so it only goes on from +X
+    dict(stage="four", file="16-back-cover.png", view=(150, 22), size=1300,
+         parts=[(f"{k}@{i}", Z, None) for i in range(4) for k in CHAIN_OUTSIDE]
+         + [(f"Character Attachment Clip@{i}", Z, None) for i in JOINT_CLIPS]
+         + [("Backboard PCB", Z, 1), ("Back Cover", (95, 0, 0), 2)]),
+    dict(stage="four", file="17-end-cap.png", view=(150, 22), size=1300,
+         parts=[(k, Z, None) for k in CHAIN + [f"Character Attachment Clip@{i}" for i in JOINT_CLIPS] + ["Backboard PCB"]]
+         + [("Backboard End Cap", (-60, 0, 0), 1), ("Character Attachment Clip^top@0", (-30, 0, 35), 2),
+            ("Character Attachment Clip^bottom@0", (-30, 0, -35), 2)]),
     dict(stage="pico", file="17-pico-case.png", view=(-28, 20), size=1500, pad=0.03, parts=[
-        ("Frame", Z, None), ("Lid", Z, None), ("fasteners:corner-nuts", Z, None),
+        *[(k, Z, None) for k in INNER], ("Lid", Z, None), ("fasteners:corner-nuts", Z, None),
         ("Pico Case", (30, 0, 0), 1), ("fasteners:pico-corner-screws", (58, 0, 0), 2),
         ("fasteners:pico-pcb-nuts", (30, 0, 0), 3), ("fasteners:pico-lid-nuts", (30, 0, 0), 6),
         ("Pico PCB", (68, 0, 0), 4), ("fasteners:pico-pcb-screws", (92, 0, 0), 5),
         ("Pico Case Lid", (118, 0, 0), 7), ("fasteners:pico-lid-screws", (150, 0, 0), 8)]),
     dict(stage="pico", file="18a-display-front.png", view=(-30, 22), size=900, labels=False,
-         parts=[(k, Z, None) for k in ["Frame", "Lid", "Pico Case", "Pico Case Lid"]]),
+         parts=[(k, Z, None) for k in INNER + ["Lid", "Pico Case", "Pico Case Lid"]]),
     dict(stage="pico", file="18b-display-back.png", view=(150, 22), size=900, labels=False,
-         parts=[(k, Z, None) for k in ["Frame", "Lid", "Pico Case", "Pico Case Lid"]]),
+         parts=[(k, Z, None) for k in INNER + ["Lid", "Pico Case", "Pico Case Lid"]]),
 ]
 
 # ---------------------------------------------------------------------------
@@ -548,6 +570,7 @@ class Library:
         frames = sorted(((p["v"][:, 0].min(), p["v"][:, 0].max()) for p in world if p["name"] == "Frame"),
                         key=lambda r: -r[1])
         self.chars = len(frames)
+        self.char_dx = [lo - frames[0][0] for lo, _ in frames]  # each character's X, from the +X one
 
         def chain_index(p):
             lo_b, hi_b = p["v"][:, 0].min(), p["v"][:, 0].max()
@@ -570,8 +593,10 @@ class Library:
             elif g and g != "skip":
                 groups[g].append(p | {"chain": chain_index(p)})
         self.hw = {g: ps for g, ps in groups.items() if ps}
-        # printed parts: STL frame -> assembly frame is a pure translation, read off the Frame
-        self.stl_offset = by_name["Frame"]["v"].min(0) - stl_raw("Frame")[0].min(0)
+        # printed parts: STL frame -> assembly frame is a pure translation, read off the Frame (the
+        # +X one if there are several: that's where the Back Cover's STL is modelled)
+        first = max((p["v"] for p in world if p["name"] == "Frame"), key=lambda v: v[:, 0].max())
+        self.stl_offset = first.min(0) - stl_raw("Frame")[0].min(0)
         self.z_mid = (by_name["Frame"]["v"][:, 2].min() + by_name["Frame"]["v"][:, 2].max()) / 2  # top / bottom
         self.gears = {}
         for key in FLAT_GEARS:
@@ -612,31 +637,33 @@ class Library:
         bodies = [b for b in self.printed_bodies.get(key, []) if chain in (None, b["chain"])]
         if bodies and key != "Flap":  # prefer this assembly's own body: parts that spin freely on
             return [(b["v"], b["f"], COLORS[key]) for b in bodies]  # their axle (both wheels, the
-        return [(*self.stl(key), COLORS[key])]  # gears) aren't at a fixed angle relative to the STL
+        v, f = self.stl(key)  # gears) aren't at a fixed angle relative to the STL
+        return [(v + [self.char_dx[chain or 0], 0, 0], f, COLORS[key])]
 
     def bounds(self, key, chain=None):
         v, _, _ = self.meshes(key, chain)[0]
         return v.min(0), v.max(0)
 
     def real_flaps(self, chain=None):
-        """The couple of flap bodies actually authored in this assembly (e.g. the Character
-        Assembly's own two sample flaps), at their real modeled position — used everywhere the
-        wheel already appears loaded. Only Step 5's own figure (05b-flaps-gear.png) illustrates
-        inserting all of them, with the synthetic fan from flaps() instead.
-        The Daisy Chain and Pico Case assemblies don't carry any Flap bodies at all (they were
-        already loaded before either was built — see Step 5), so there the same two flaps are
-        placed where the Character Assembly has them (SAMPLE_FLAPS), relative to this wheel."""
-        color = FLAP_BODY_COLOR if FLAP_GLYPHS else COLORS["Flap"]
-        bodies = [b for b in self.printed_bodies.get("Flap", []) if chain in (None, b["chain"])]
-        if bodies:
-            return [(b["v"], b["f"], color) for b in bodies]
-        v, f = self.stl("Flap")
+        """The two flaps in the front window, where the Character Assembly has them (SAMPLE_FLAPS,
+        relative to this wheel), used everywhere the wheel already appears loaded. With the flap
+        3MFs they're the real printed flaps and show an "A" (SAMPLE_GLYPHS); otherwise plain ones.
+        Only Step 5's own figure (05b-flaps-gear.png) illustrates inserting all of them, with the
+        synthetic fan from flaps() instead."""
+        plain = self.stl("Flap")
         lo, hi = self.bounds("Left Wheel", chain)
         out = []
-        for deg, rel in SAMPLE_FLAPS:
+        for (deg, rel), n in zip(SAMPLE_FLAPS, SAMPLE_GLYPHS):
+            g = FLAP_GLYPHS[n - FLAP_GLYPH_FIRST] if FLAP_GLYPHS else None
+            body = g["body"] if g else plain
             c, s = np.cos(np.radians(deg)), np.sin(np.radians(deg))
-            p = (v - (v.min(0) + v.max(0)) / 2) @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]]).T
-            out.append((p - (p.min(0) + p.max(0)) / 2 + (lo + hi) / 2 + rel, f, color))
+            R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+            mid = (body[0].min(0) + body[0].max(0)) / 2
+            p = (body[0] - mid) @ R.T
+            shift = (lo + hi) / 2 + rel - (p.min(0) + p.max(0)) / 2
+            out.append((p + shift, body[1], FLAP_BODY_COLOR if FLAP_GLYPHS else COLORS["Flap"]))
+            if g:
+                out += [((g[k][0] - mid) @ R.T + shift, g[k][1], FLAP_DECAL_COLOR) for k in ("front", "back") if g[k]]
         return out
 
     def flaps(self, n=FLAP_FAN_COUNT, sign=-1, chain=None):
@@ -768,8 +795,10 @@ def render_parts_sheet(lib, flaps):
         im = Renderer(view, T, 0.08).render(parts)
         x, y = (i % cols) * T, (i // cols) * (T + cap)
         sheet.paste(im, (x, y))
-        short = qty.replace(" per character", "").replace(" ⚠️", "")
-        for n, line in enumerate(wrap_text(d, f"{names[k]}  ×{short}", f, T - 20)[:3]):
+        # The sheet keeps only the count; the full wording is in the PRINT-GUIDE table.
+        short = re.split(r"[:;]", qty)[0].replace(" per character", "").replace(" ⚠️", "")
+        short = f"×{short}" if short[:1].isdigit() else f"({short})"
+        for n, line in enumerate(wrap_text(d, f"{names[k]}  {short}", f, T - 20)[:3]):
             d.text((x + 10, y + T - 2 + n * 24), line, fill=(20, 20, 20), font=f)
     return sheet
 

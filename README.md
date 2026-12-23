@@ -106,10 +106,12 @@ wheel gives it a home position.
 1. [Print the parts](mechanical/PRINT-GUIDE.md); the flaps come ready to print in
    [`mechanical/stl/flaps/`](mechanical/stl/flaps/). Each [release](https://github.com/ivan-marchand/openflaps/releases)
    also has them in one zip, with both guides as PDFs and the PCB files
-2. [Order the PCBs](hardware/pcb/README.md#ordering): all three can be fab-assembled
+2. [Order the PCBs](hardware/pcb/README.md#ordering): all three main boards can be fab-assembled
 3. [Flash the ATtiny84 firmware](firmware/attiny84/INSTALL-attiny84.md) on each Controller PCB,
    before it goes into its character
-4. [Assemble the characters, chain them, and add the Pico case](mechanical/ASSEMBLY-GUIDE.md)
+4. [Assemble the display](mechanical/ASSEMBLY-GUIDE.md): build the characters, join them in blocks of
+   four with the Pico case, make the cables and pair the characters (18 steps, as in the assembly video), plus optional
+   steps for a second row and the indoor sensor
 5. [Set up the Pico W](firmware/pico/INSTALL-pico.md)
 6. Power on, open `http://openflaps.local/` (or `http://<pico-ip>/`), and pair each character
    from the Modules page
