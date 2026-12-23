@@ -3,26 +3,27 @@
 
 # Assembly Guide
 
-How to build an OpenFlaps display, in three parts:
+How to build an OpenFlaps display, from the first printed part to a working display, in
+18 steps and three parts, plus two optional steps. The steps match the chapters of the
+assembly video.
 
-1. **[Assemble one character](#part-1--assemble-one-character)** — steps 1–10
-2. **[Daisy chain of four characters](#part-2--daisy-chain-of-four-characters)** — steps 11–13
-3. **[First character with the Pico case](#part-3--first-character-with-the-pico-case)** — step 14
+1. **[Build one character](#part-1--build-one-character)**: steps 1–10
+2. **[The first block of four](#part-2--the-first-block-of-four)**: steps 11–15
+3. **[Add more characters](#part-3--add-more-characters)**: steps 16–18
+4. **[Optional extras](#part-4--optional-extras)**: a second row (step 19) and an indoor sensor
+   (step 20)
 
-Print the parts first — see [PRINT-GUIDE.md](PRINT-GUIDE.md).
-
-> **Status: Part 1 confirmed against a real build.** Its order, hardware and wire
-> routing follow an actual character assembled by hand; each step shows photos of that
-> build next to the CAD figure.
-> Parts 2 and 3 show photos of a real build too; Part 3's order and cabling follow it.
+> **Status:** every step follows a real build, the one filmed for the video. Most steps show
+> photos of an earlier build next to the CAD figure. Steps 14 and 15 (cables and pairing) and
+> the optional extras (19 and 20) have no CAD figures yet.
 
 ## Orientation
 
 All figures use the same convention as the CAD:
 
-- **Front** — the open window you read the flaps through.
-- **+X** — the side with the gears and the Lid. Characters are joined along X, and the
-  Pico case goes on the +X end.
+- **Front**: the open window you read the flaps through.
+- **+X**: the side with the gears and the Lid. Characters are joined along X, and the
+  Pico case goes on the +X end, the **right-hand** end of the display seen from the front.
 - The wheel axle and the motor shaft both run along X.
 - One character is **34.5 mm wide** (its pitch along X).
 
@@ -39,14 +40,19 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 | `Split Flap Character - Right Wheel.stl` | 1 per character | 4 |
 | `Split Flap Character - Limit Switch Support.stl` | 1 per character | 3 |
 | `Split Flap Character - Flap.stl` | 45 per character | 5 |
-| `Gear 50x30 - Wheel 50.stl` | 1 per character | 8 |
-| `Gear 50x30 - Stepper 30.stl` | 1 per character | 8 |
-| `Split Flap Character - Stepper Motor Gear Spacer.stl` | 1 per character | 8 |
+| `Gear 50x30 - Wheel 50.stl` | 1 per character | 7 |
+| `Gear 50x30 - Stepper 30.stl` | 1 per character | 7 |
+| `Split Flap Character - Stepper Motor Gear Spacer.stl` | 1 per character | 7 |
 | `Split Flap Character - Lid.stl` | 1 per character | 10 |
 | `Split Flap Character - Front Connector Peg.stl` | 4 per character, none on the one next to the Pico case | 10 |
-| `Split Flap Character - Character Attachment Clip.stl` | 2 per joint between characters (top and bottom) | 12 |
-| `Split Flap Character - Pico Case.stl` | 1 per display | 14 |
-| `Split Flap Character - Pico Case Lid.stl` | 1 per display | 14 |
+| `Split Flap Character - Character Attachment Clip.stl` | 2 per joint (top and bottom): between characters, between blocks, and on the end cap away from the Pico case | 13, 16, 17 |
+| `Split Flap Character - Pico Case.stl` | 1 per row (only the top one holds the Pico PCB) | 11, 19 |
+| `Split Flap Character - Pico Case Lid.stl` | 1 per row | 17, 19 |
+| `Split Flap Character - Back Cover.stl` | 1 per block of 4 (optional) | 16 |
+| `Split Flap Character - Backboard End Cap.stl` | 1 per row, on the end away from the Pico case (optional) | 17, 19 |
+| `Split Flap Character - Button Press Tool.stl` | 1 (tool) | 9, 15, 18 |
+| `Split Flap Character - Clip Remover Tool.stl` | 1 (tool) | 16, 19 |
+| `Split Flap Character - Double Character Attachment Clip.stl` | 1 per block of 4 in the bottom row; only for a second row (optional) | 19 |
 
 `PCB Holder` is no longer used (the Lid has the holder built in).
 
@@ -57,7 +63,7 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 | 28BYJ-48 stepper motor | 1 per character | The common **5 V**, **1/64 geared**, 5-wire unipolar version with a 5-pin JST XH plug: 2048 full steps per output-shaft turn, often listed as 4096 (half-steps). Not the 12 V version, and not the 1/16 geared one (about 513 steps per turn), which the firmware doesn't expect. Many listings come with a ULN2003 driver board; you don't need it, as the Character PCB has the driver. Shaft points +X. Ear holes are 35 mm apart, matching the two nut pockets in the Frame. |
 | Micro limit switch | 1 per character | Subminiature SPDT snap-action switch with a long straight hinge lever (KW10 / D2F size: body about 12.7 × 6.5 × 5.8 mm, two M2 mounting holes about 6.5 mm apart; not the larger 20 mm KW11 size). Its current rating doesn't matter: it only switches a logic signal. It is wired normally closed (COM and NC), see step 2. Sits on the Limit Switch Support. |
 | Character PCB | 1 per character | ATtiny84 board. Gerbers, BOM and pick-and-place file: [`hardware/pcb/controller/`](../hardware/pcb/controller/). |
-| Small cable, switch to PCB | 1 per character | Two wires. Not in the CAD yet. |
+| Two-conductor wire, switch to PCB | About 20 cm per character | Two wires peeled off a ribbon cable work well. |
 | Socket button head screw M2x0.4 x 12 | 2 per character | Mount the micro limit switch on the Limit Switch Support (step 3). |
 | Hex thin nut grade A & B M2 | 2 per character | In the hex pockets of the Limit Switch Support (step 3). |
 | Socket button head screw M2x0.4 x 8 | 2 per character | Fasten the Right Wheel to the Left Wheel (step 4). |
@@ -67,36 +73,44 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 | Socket button head screw M3x0.5 x 20 | 4 per character | Through each Front Connector Peg and Lid corner into the Frame (step 10). |
 | Hex thin nut grade A & B M3 | 4 per character | In the hex channels at the Frame's corners, from the back (−X) face (step 10). |
 
-### Not printed — per set of four and per display
+### Not printed — per block of four and per display
 
 | Item | Qty | Notes |
 |---|---|---|
-| Backboard PCB | 1 per set of 4 | 138 mm long = 4 × 34.5 mm. Gerbers, BOM and pick-and-place file: [`hardware/pcb/daisy-chain/`](../hardware/pcb/daisy-chain/). |
+| Backboard PCB | 1 per block of 4 | 138 mm long = 4 × 34.5 mm. Gerbers, BOM and pick-and-place file: [`hardware/pcb/daisy-chain/`](../hardware/pcb/daisy-chain/). |
+| Power cable, Pico PCB to Backboard | 1 per block of 4 | Two-wire cable rated for **at least 5 A**, a 2-pin JST XH connector at each end. About 10 cm for the first block, plus 14 cm (one block of 4) for each block further from the Pico case; or cut each one to length. See step 14. |
 | Pico PCB with Pico W | 1 per display | Pico W and the I²C level converter both plug into 2.54 mm female headers on the board; DC barrel jack for power. Gerbers, BOM and pick-and-place file: [`hardware/pcb/pico-controller/`](../hardware/pcb/pico-controller/). |
 | I²C logic level converter | 1 per display | Plugs into the two female headers on the Pico PCB, no soldering to the board: a 4-channel 3.3 V ↔ 5 V bi-directional I²C level shifter module, e.g. [this one](https://www.amazon.com/dp/B08C9PFVGP). Solder the module's own male pin headers if they come loose in the bag. |
 | 5 V power supply | 1 per display | Barrel plug 5.5 × 2.5 mm into the Pico PCB's 5V-IN jack; 3 A or more. |
-| Power cable, Pico PCB to Backboard | 1 per block of 4 | 2 wires, JST XH connector at each end. |
-| I²C cable, Pico PCB to Backboard | 1 per display | 2 wires, 2.54 mm pitch connector at each end. |
-| Socket button head screw M3x0.5 x 8 | 4 per display | Fasten the Pico PCB to the standoffs in the Pico Case (step 14). |
-| Socket button head screw M3x0.5 x 20 | 4 per display | Fasten the Pico Case to the Frame at its four corners, into the corner nuts (step 14). |
-| Hex thin nut grade A & B M3 | 4 per display | In the Pico Case standoffs, under the Pico PCB (step 14). |
-| Socket button head screw M3x0.5 x 20 | 3 per display | Hold the Pico Case Lid, at its top, bottom and front (step 14). |
-| Hex thin nut grade A & B M3 | 3 per display | In the slots in the Pico Case walls, behind the lid screws (step 14). |
+| I²C cable, Pico PCB to Backboard | 1 per display | About 35 mm of the same two-conductor wire as the limit switch, a male 2.54 mm Dupont connector at one end and a female one at the other. See step 14. Not needed with the adapter PCB. |
+| I²C cable between rows | 1 per display with two rows, **optional** | The same two-conductor wire as the limit switch, with a **female** 2.54 mm Dupont connector at each end. Cut it to length: it loops from one row's last Backboard to the other's (one row is about 10 cm high). See step 19. |
+| BME280 sensor module | 1 per display, **optional** | Indoor temperature, humidity and pressure. A 3.3 V I²C breakout, with a 4-pin JST XH header soldered on. See step 20. |
+| Sensor cable | 1 per display, **optional** | Four wires, a 4-pin JST XH connector at each end, wired straight through. See step 20. |
+| Pico Connector PCB (I²C adapter) | 1 per display, **optional** | A small board that replaces the I²C cable and makes a cleaner connection between the Pico PCB and the first Backboard. Gerbers, BOM and pick-and-place file: [`hardware/pcb/pico-connector/`](../hardware/pcb/pico-connector/). See step 15. |
+| Socket button head screw M3x0.5 x 8 | 4 per display | Fasten the Pico PCB to the standoffs in the Pico Case (step 11). |
+| Socket button head screw M3x0.5 x 20 | 4 per display | Fasten the Pico Case to the Frame at its four corners, into the corner nuts (step 12). |
+| Hex thin nut grade A & B M3 | 4 per display | In the Pico Case standoffs, under the Pico PCB (step 11). |
+| Socket button head screw M3x0.5 x 20 | 2 per display | Hold the Pico Case Lid, at its top and bottom (step 17). |
+| Hex thin nut grade A & B M3 | 2 per display | In the slots in the Pico Case walls, behind the lid screws (step 17). |
 
 ### Tools and consumables
 
 | Item | Needed for | Notes |
 |---|---|---|
-| Crimping tool for 2.54 mm Dupont and JST XH contacts | Limit switch connector (step 9), the cables to the Backboard (step 14) | A ratcheting crimper with dies for both, often sold as a kit with the contacts. |
-| 2.54 mm Dupont housings and female crimp pins | Limit switch connector, I²C cable | Assorted kit. Pre-made 2.54 mm jumper cables work for the I²C cable too. |
-| JST XH housings and crimp pins (2-pin) | Power cables, Pico PCB to Backboard | Assorted kit, or buy pre-made JST XH 2-pin cables of the right length. |
-| ICSP programmer (USBasp, or an Arduino as ISP) | Flashing the ATtiny84 on every Character PCB (step 9) | See [INSTALL-attiny84.md](../firmware/attiny84/INSTALL-attiny84.md). |
-| Soldering iron and solder | Limit switch wires (step 1); the through-hole parts on the PCBs if you don't have the fab assemble them | All three PCBs can be fab-assembled; see [`hardware/pcb/`](../hardware/pcb/README.md#ordering). |
+| Crimping tool for 2.54 mm Dupont and JST XH contacts | Limit switch connector (step 9), the cables to the Backboard (step 14) | A ratcheting crimper with dies for both, often sold as a kit with the contacts. If you've never crimped before, practise on scrap wire first. |
+| 2.54 mm Dupont housings, male and female crimp pins | Limit switch connector, I²C cable | Assorted kit. |
+| JST XH housings and crimp pins (2-pin, and 4-pin for the optional sensor) | Power cables, Pico PCB to Backboard; sensor cable (step 20) | Assorted kit, or buy pre-made JST XH 2-pin cables of the right length, rated for at least 5 A. |
+| USBasp ICSP programmer (or an Arduino as ISP) | Flashing the ATtiny84 on every Character PCB (step 8), and powering a character for the test before closing (step 9) | See [INSTALL-attiny84.md](../firmware/attiny84/INSTALL-attiny84.md). For the test, plug the USBasp into a USB power supply instead of a computer. |
+| Micro-USB data cable and a computer | Programming the Pico W (step 11) | A charge-only cable powers the Pico but the computer won't see it. |
+| Button Press Tool (printed) | Pressing a character's button through the back of the display (steps 9, 15 and 18) | |
+| Clip Remover Tool (printed) | Taking a Character Attachment Clip off: to take blocks apart again, or to swap clips for a second row (step 19) | |
+| Multimeter | Finding the switch's COM and NC pins (step 2), checking the power cable's polarity (step 14) | |
+| Soldering iron, solder and flux | Limit switch wires (step 2); the through-hole parts on the PCBs if you don't have the fab assemble them | All three main PCBs can be fab-assembled; see [`hardware/pcb/`](../hardware/pcb/README.md#ordering). |
 | Wire cutters and strippers | Cutting and stripping the switch and power wires | |
 
 ---
 
-# Part 1 — Assemble one character
+# Part 1 — Build one character
 
 ![Exploded character](images/02-exploded-character.png)
 
@@ -110,14 +124,17 @@ Pictures of each part are in [PRINT-GUIDE.md](PRINT-GUIDE.md#parts-list).
 | 6 | Right Wheel | 13 | Front Connector Pegs (4) |
 | 7 | Gear 50x30 – Wheel 50 | | |
 
-> **Note:** from here on, every figure shows only the two flaps the CAD model itself carries,
-> to keep the pictures readable — the wheel is actually loaded with all 45, pegged all
+> **Note:** from here on, the figures show only the two flaps in the front window, which make
+> an `A`, to keep the pictures readable. The wheel is actually loaded with all 45, pegged all
 > the way around. Step 5 shows the fully loaded wheel.
 
-## Step 1 — Print the flaps
+## Step 1 — Print the parts
 
-Follow *Printing the character flaps* in [PRINT-GUIDE.md](PRINT-GUIDE.md). You need
-45 flaps per character, in the order of `char_set` in the ATtiny84 firmware:
+Everything is 3D printed: the frame, the wheels, the gears, and 45 two-colour flaps,
+one per character. Follow [PRINT-GUIDE.md](PRINT-GUIDE.md) for the settings. The flaps print
+in two colours, with the character set into each one (*Printing the character flaps* in the
+print guide). You need 45 flaps per character, in the order of `char_set` in the ATtiny84
+firmware:
 
 ```
  ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-!?/°
@@ -129,11 +146,15 @@ lightly with 400-grit paper.
 
 ## Step 2 — Prepare the limit switch
 
-The micro limit switch needs its cable attached before it goes anywhere near the wheel —
+You need the micro limit switch and about 20 cm of two-conductor wire (two wires peeled off
+a ribbon cable work well). The switch needs its wire before it goes anywhere near the wheel:
 there's no way to solder it once it's inside the drum.
 
-1. Cut off the switch's middle pin.
-2. Solder a two-conductor wire (about 20 cm) to the two remaining, outer pins.
+1. Cut off the switch's middle pin, so only the two outer pins remain.
+2. Split the wire at one end only, and keep the other end together: it matters later. Strip
+   about 2 mm.
+3. A little flux on the switch pins and on the wire, then solder them. Give it a firm tug: it
+   shouldn't come apart.
 
 The two wired pins must be **COM and NC**: closed when the lever is at rest, open when it is
 pressed. The firmware expects that, and on the switch used in the build these are the two
@@ -151,10 +172,14 @@ when you press the lever.
 
 ![Limit switch](images/04-limit-switch.png)
 
+You need the switch, the printed Limit Switch Support, two **M2×12** screws
+and two **M2** nuts.
+
 1. Drop the two **M2 thin nuts (4)** into the hex pockets on the far (−X) face of the
    **Limit Switch Support (1)**.
-2. Set the **micro limit switch (2)** on the flat of the hub, lever pointing outwards,
-   and push the two **M2×12 screws (3)** through it from the +X side. Tighten.
+2. Wrap the wire around the support, set the **micro limit switch (2)** on the flat of the
+   hub, lever pointing outwards, and fix it with the two **M2×12 screws (3)**
+   from the +X side. Tighten.
 3. Route the switch's wire out through the opening in the middle of the Limit Switch
    Support.
 
@@ -171,14 +196,17 @@ position.
 
 ![Wheel](images/05-wheel.png)
 
+You need the switch on its support, both halves of the wheel, two **M2×8**
+screws and their nuts.
+
 1. Drop the two **M2 nuts (2)** into the pockets in the drum wall of the
    **Left Wheel (1)**, from the open end.
 2. Slide the **Limit Switch Support with its switch (3)** into the open end of the drum,
    wire first. It is wider than the hole in the flange, so it can only enter from this
    end; its shaft points out along +X.
 3. Put the **Right Wheel (4)** on the open end, over the Limit Switch Support's shaft, and
-   start the two **M2×8 screws (5)** into the nuts. Leave them **a bit loose**
-   for now — you'll tighten them once the flaps are in, in the next step.
+   start the two **M2×8 screws (5)** into the nuts. Leave them **a little loose**:
+   you'll tighten them once the flaps are in, in the next step.
 
 **From a real build:**
 
@@ -190,12 +218,18 @@ position.
 
 ![Flaps and gear](images/05b-flaps-gear.png)
 
-1. Insert the **flaps (1)**: each has a peg at each end. The Right Wheel has a small raised
-   tab next to one peg hole; that hole takes the flap printed with `°` on one face and a
-   space on the other. Push the pegs into the holes on the Left Wheel flange and the
-   Right Wheel starting there, all 45 around, as shown fully loaded here. (The
-   **Wheel 50 gear (2)** shown alongside isn't pressed on yet — that's step 8.)
-2. Tighten the two wheel screws from step 4.
+1. Find the small raised tab printed on the **Right Wheel**: it marks the blank. Each
+   **flap (1)** has a peg at each end, pushed into the holes on the Left Wheel flange and the
+   Right Wheel.
+2. Skip the hole right next to the tab, and put the letter `A` in the one after. Make sure it
+   sits straight. From there, follow the alphabet all the way around, then the digits `0` to
+   `9`.
+3. Then the punctuation, in the order of `char_set` above: period, comma, colon, dash,
+   exclamation mark, question mark, slash, and last the degree sign `°`. That last flap goes in
+   the hole next to the tab: it's blank on its back, which is your space.
+4. Near the wheel screws it can get tight: loosen a screw a little to make room.
+5. Once all 45 are in, tighten both wheel screws, and check the flaps still swing freely.
+   (The **Wheel 50 gear (2)** shown alongside isn't pressed on yet: that's step 7.)
 
 The drum should now spin freely on the Limit Switch Support.
 
@@ -211,9 +245,10 @@ The drum should now spin freely on the Limit Switch Support.
 
 Feed the switch's wire through the small hole at the base of the Frame's axle post, so
 it comes out on the back (−X) face, then lower the **wheel assembly (2)** onto the axle
-from the +X side, so the axle post seats in the Limit Switch Support. The flaps face the
+from the +X side, guiding the wire into the notch so it doesn't get pinched. The axle post
+seats in the Limit Switch Support. The wheel should spin freely, with the flaps facing the
 open front window. On the back face, lay the wire in the diagonal slot molded into it, and
-push it back into the case through the small hole at the end of the slot.
+push it back into the case through the small hole at the end of the slot, ready for the PCB.
 
 **From a real build:**
 
@@ -221,35 +256,28 @@ push it back into the case through the small hole at the end of the slot.
 |---|---|---|
 | ![Wire through the axle hole](images/photos/05b-wire-through-axle-hole.jpg) | ![Wire in the diagonal slot at the back](images/photos/05d-frame-back-wire-exit.jpg) | ![Wheel on the axle, wire back inside](images/photos/05e-wheel-in-frame-wire-routed-back.jpg) |
 
-## Step 7 — Install the motor
+## Step 7 — Motor and gears
 
-![Motor nuts](images/06b-frame-nuts.png)
-
-1. From the outside (−X side), drop the two **M3 nuts (1)** into the hex pockets in the
-   Frame's −X wall.
-
-![Motor](images/06c-motor.png)
-
-2. Slide the bare **motor (1)** — no gear or spacer on it yet — into the Frame from the
-   +X side, shaft towards you, so its two ears lie against the inside of the −X wall
-   over the nuts.
-3. Secure the motor's two ears with the two **M3×20 screws (2)** into the nuts.
-
-**From a real build:**
-
-| Parts | Motor screwed in |
-|---|---|
-| ![Parts](images/photos/06a-motor-and-screws-parts.jpg) | ![Motor screwed in](images/photos/06b-motor-mounted-in-frame.jpg) |
-
-## Step 8 — Gear up the motor to the wheel
+You need the stepper motor, the Gear Spacer, the small and large gears, two
+**M3×20** screws and two **M3** nuts. The gears go on first,
+then the motor: it's easier that way.
 
 ![Drive train](images/03-drive-train.png)
 
 1. Slide the **Gear Spacer (2)** onto the **motor (1)** shaft, down to the motor face.
-2. Press the **Wheel 50 gear** onto the hex boss of the Right Wheel.
-3. Press the **Stepper 30 gear (3)** onto the motor shaft, over the spacer, meshing it
-   with the Wheel 50 gear. Its D-shaped hole matches the flat on the 28BYJ-48 shaft, so
-   it only fits one way.
+2. Press the **Stepper 30 gear (3)** onto the motor shaft, over the spacer. Its D-shaped hole
+   matches the flat on the 28BYJ-48 shaft, so it only fits one way.
+3. Press the **Wheel 50 gear** onto the hex boss of the Right Wheel. It takes some pressure,
+   but then it's snug.
+
+![Motor nuts](images/06b-frame-nuts.png)
+
+4. From the outside (−X side), drop the two **M3 nuts (1)** into the hex
+   pockets in the Frame's −X wall.
+5. Set the motor in the Frame from the +X side, shaft towards you, meshing the small gear
+   with the Wheel 50 gear, so its two ears lie against the inside of the −X wall over the
+   nuts. Fasten the ears with the two **M3×20** screws into the nuts. Check
+   that everything is aligned, then tighten.
 
 The spacer is 4 mm and lifts the small gear clear of the motor body so it lines up with
 the 50-tooth gear on the wheel; the axes are 40 mm apart
@@ -257,34 +285,47 @@ the 50-tooth gear on the wheel; the axes are 40 mm apart
 
 **From a real build:**
 
-| Spacer on the shaft | Wheel 50 on the wheel | Stepper 30 meshed |
+| Parts | Spacer on the shaft | Stepper 30 gear on the motor |
 |---|---|---|
-| ![Spacer on the shaft](images/photos/07b-spacer-on-stepper-shaft-closeup.jpg) | ![Wheel 50 on the wheel](images/photos/07c-big-gear-on-wheel.jpg) | ![Stepper 30 meshed](images/photos/07d-gears-meshed-closeup.jpg) |
+| ![Parts](images/photos/07a-gear-parts.jpg) | ![Spacer on the shaft](images/photos/07b-spacer-on-motor.jpg) | ![Stepper 30 gear on the motor](images/photos/07c-small-gear-on-motor.jpg) |
+
+| Wheel 50 on the wheel | Motor in, gears meshed |
+|---|---|
+| ![Wheel 50 on the wheel](images/photos/07d-wheel-gear-on-boss.jpg) | ![Motor in, gears meshed](images/photos/07e-motor-in-frame-gears-meshed.jpg) |
+
+## Step 8 — Program the Character PCB
+
+Before the board goes in, flash its ATtiny84. You need the Character PCB, a USBasp
+programmer and a computer.
+
+1. Connect the programmer's cable to the board's 6-pin ICSP header, with GND and VCC
+   matching the markings on the board.
+2. Plug the programmer into your computer.
+3. One command sets the fuses, compiles the firmware and uploads it:
+   `firmware/attiny84/upload.sh --fuses`. The full steps, including the one-time setup, are in
+   [INSTALL-attiny84.md](../firmware/attiny84/INSTALL-attiny84.md).
 
 ## Step 9 — Wire up the Character PCB
 
 ![Character PCB](images/07-pcb.png)
 
-1. Flash the ATtiny84 firmware on the **Character PCB (1)** first, through its 6-pin ICSP header,
-   following [INSTALL-attiny84.md](../firmware/attiny84/INSTALL-attiny84.md). Do it now, before the
-   board goes into the Frame.
-2. Cut the switch's cable to length, then crimp a 2x1 2.54 mm header onto its two ends.
+1. Cut the switch wire to length. There's not much margin, so measure twice. Then split it,
+   and strip about 1 mm.
+2. Crimp a 2.54 mm Dupont pin on each wire. Pull test: if it comes off, redo it. Slide both
+   pins into the two-pin housing: you should hear them click.
 
 ![Switch cable](images/08-cable.png)
 
-3. Plug the **micro limit switch (2)**'s connector and the **motor (1)**'s five-wire plug
-   into the **Character PCB (1)**'s headers.
-4. Slide the PCB into the pocket at the top of the Frame. Run both cables, the motor's
-   and the switch's, under the bar next to the motor and up along the side wall to the
-   PCB, so they stay clear of the gears.
+3. Plug the **motor (1)**'s five-wire plug into the big JST connector of the
+   **Character PCB (1)**, and the **micro limit switch (2)**'s connector into the header
+   marked **HOME**. The connector at the back chains the characters together (Part 2).
+4. Slide the PCB into its pocket at the top of the Frame. The motor cable is long: wrap it
+   around the little peg, and run both cables under the bar next to the motor and up along
+   the side wall, so they stay clear of the gears.
 
 > The switch's cable itself isn't a modeled CAD body yet, so the figures above show only
-> its two connector ends — see step 6 for how the wire is actually routed from the
+> its two connector ends; see step 6 for how the wire is actually routed from the
 > switch, through the Frame, to here.
-
-Before closing the Lid, turn the wheel by hand and check that the limit switch clicks
-once per revolution. Its position matters: too early or too late makes `home`
-miscalibrate.
 
 **From a real build:**
 
@@ -292,27 +333,45 @@ miscalibrate.
 |---|---|---|
 | ![Crimped switch connector](images/photos/08c-crimped-switch-connector-closeup.jpg) | ![Both plugged in](images/photos/08d-pcb-connected-closeup.jpg) | ![Cables under the bar, PCB in place](images/photos/08e-pcb-installed-in-case.jpg) |
 
+### Test before closing
+
+Before closing it up, test the module.
+
+1. It's normally powered through the Backboard, but for a quick test you can reuse the
+   USBasp: plug it into the ICSP header as in step 8, and into a **USB power supply** instead
+   of your computer. It just passes the 5 V through.
+2. Use the printed **Button Press Tool** to reach the small button at the back. Later it pairs
+   the character with the controller; here it's a simple test.
+3. One short press: the drum turns, and stops on `?`.
+
+That tells you the motor is powered, everything turns, and the limit switch works, because it
+stopped on the right character. If it doesn't stop, or stops on the wrong flap, check the switch
+wiring (COM and NC, step 2) and the flap order (step 5) before you close the Lid.
+
+Switch it off and remove the programmer.
+
 ## Step 10 — Lid and Front Connector Pegs
+
+You need the Lid, four **M3×20** screws, four **M3** nuts
+and the four printed Front Connector Pegs.
 
 ![Corner nuts](images/09a-corner-nuts.png)
 
-1. Make sure the Character PCB is fully seated and sits flush in its pocket.
-2. Turn the Frame round and drop the four **M3 nuts (1)** into the hex
-   channels at its corners, from the back (−X) face. They sit deep in the channels.
+1. Check the Character PCB is fully seated: the Lid must sit flush. A gap means the board
+   isn't in its notch.
+2. Drop the four **M3 nuts (1)** into the hex channels at the Frame's
+   corners, from the back (−X) face. They sit deep in the channels.
 
 ![Lid and connectors](images/09-lid-connectors.png)
 
 3. Press the **Lid (1)** onto the +X face. It covers the gears, holds the PCB with its
    curved hood (this replaces the old PCB Holder), and has a hole for the wheel shaft.
-4. Put a **Front Connector Peg (2)** on each of the four corners of the Lid, and fasten each
-   with an **M3×20 screw (3)** through it, all the way into the nut at the back.
-
-> The character that will sit next to the Pico case (Part 3) gets **no Front Connector Pegs**
-> and no corner screws: its corner nuts go in as usual, but they take the Pico case's screws
-> instead (step 14).
+4. Start with the corner over the PCB: put a **Front Connector Peg (2)** on an
+   **M3×20 screw (3)**, push it through the Lid into the nut in the channel
+   at the back, and tighten. Then the other three.
 
 The Front Connector Pegs stand out from the +X face: they plug into the matching hex
-pockets on the −X face of the next character, or of the Pico case.
+pockets on the −X face of the next character.
 
 | Front | Back |
 |---|---|
@@ -324,101 +383,71 @@ pockets on the −X face of the next character, or of the Pico case.
 |---|---|---|
 | ![Parts](images/photos/09a-lid-and-fastener-parts.jpg) | ![Front Connector Peg over a screw](images/photos/09c-peg-on-screw-closeup.jpg) | ![Closed up](images/photos/09e-closed-case-front-question-mark.jpg) |
 
-**One character is done.** Repeat steps 2–10 for every character.
+**That's one character done.**
 
 ---
 
-# Part 2 — Daisy chain of four characters
+# Part 2 — The first block of four
 
-Build four characters (Part 1), then join them. The first character, the one that will
-take the Pico case (Part 3), is built **without** Front Connector Pegs and corner screws in step 10.
+You know how to build one character. Build three more for a block of four, the smallest
+display you can make. This first block is the right-hand end of the display (+X), so it's the
+one that carries the Pico controller.
 
 ![One character's wheel](images/11-chain-wheel.png)
 
-Each character going into the chain already has its wheel loaded (Step 5) and closed up
-(Steps 6–10) — a reminder, with only 2 of the 45 **flaps (1)** shown, as elsewhere in this
-guide. There's no way to add flaps once the wheel is inside the Frame, so this has to be
-done before joining the characters, not after.
+A reminder: each character already has its wheel loaded (step 5) and closed up (steps 6–10),
+with only 2 of the 45 **flaps (1)** shown, as elsewhere in this guide. There's no way to add
+flaps once the wheel is inside the Frame.
 
-## Step 11 — Join the characters
-
-![Joining four characters](images/12-chain-join.png)
-
-1. Line the characters up along X, with the first one at the +X end. Push the four **Front
-   Connector Pegs (1)** of each character into the hex pockets on the −X face of the character
-   in front of it, until the Frames butt together at a 34.5 mm pitch.
-2. Repeat until all four are joined.
-
-**From a real build** (a generic block of four, so the end character keeps its
-pegs; the block next to the Pico case leaves them off, see Part 3):
-
-| One character | Two joined | Three joined | All four |
-|---|---|---|---|
-| ![One character](images/photos/10a-chain-one-character.jpg) | ![Two joined](images/photos/10b-chain-two-joined.jpg) | ![Three joined](images/photos/10c-chain-three-joined.jpg) | ![All four](images/photos/10d-chain-four-joined.jpg) |
-
-## Step 12 — Character Attachment Clips
-
-![Character Attachment Clips](images/13-chain-clips.png)
-
-Clip a **Character Attachment Clip (1)** across the top edge of each joint and one across
-the bottom edge **(2)**, so each pair of neighbouring Frames is held in line. Three joints
-take six clips. The Frames have matching grooves on their top and bottom edges; the clip
-is symmetric, so either way round fits, with its hooked ends pointing into the groove.
-
-## Step 13 — Backboard PCB
-
-![Backboard PCB](images/14-chain-backboard.png)
-
-Lay the **Backboard PCB (1)** into the channel across the backs of the four Frames, with
-the **UP ↑** arrow printed on it pointing to the top of the display. It has one connector
-per character and gives the chain power (the 5V connector) and the I²C bus.
-
-**From a real build:**
-
-| Backboard PCB in place |
-|---|
-| ![Backboard PCB in place](images/photos/10e-chain-backboard.jpg) |
-
-**The finished chain:**
-
-| Front | Back |
-|---|---|
-| ![Front](images/15a-chain-front.png) | ![Back](images/15b-chain-back.png) |
-
-The address of each character is assigned from the Pico afterwards, right to left (see *Then*,
-at the end of this guide).
-
-## More than four characters
-
-A longer display is several blocks of four, joined end to end the same way as the characters
-within a block (steps 11 and 12). Only the block at the +X end takes the Pico case.
-
-- **I²C** runs from block to block through the Backboard PCBs: each block's Backboard plugs
-  into the next one's, so only the first block is cabled to the Pico PCB.
-- **Power** does not: give each block's Backboard its own JST XH power cable from one of the
-  Pico PCB's 5V outputs (it has eight). Feeding every block through the chain would lose too
-  much power over many characters.
-
----
-
-# Part 3 — First character with the Pico case
-
-The Pico case goes on the **first character of the chain** (the +X end), which has no Front
-Connector Pegs: the case is screwed straight onto its Frame corners instead.
-
-![The character's wheel, again](images/16-pico-wheel.png)
-
-The same reminder as Part 2: this character's wheel is already closed up with all 45 flaps
-in place (only 2 **flaps (1)** shown). The Pico case goes on the outside of the Frame and
-doesn't touch the wheel.
-
-## Step 14 — Pico case
+## Step 11 — Program and mount the Pico PCB
 
 ![Pico case](images/17-pico-case.png)
 
-1. Drop the four **M3 nuts (3)** into the standoffs of the **Pico Case (1)** (they sit inside, out of sight in the figure), set the **Pico PCB (4)**
-   on them with the Pico W in its sockets, and fasten it with the four
-   **M3×8 screws (5)**.
+You need the printed **Pico Case (1)**, the **Pico PCB (4)** with its Pico W and level
+converter plugged in, four **M3×8** screws and four **M3**
+nuts. To program the Pico you also need a micro-USB cable that carries data (not a
+charge-only one), a computer, and your WiFi name and password.
+
+### Program the Pico
+
+Do this before the board goes in its case, with nothing but the USB cable plugged into it.
+
+1. If the Pico W is new, install MicroPython first: hold its **BOOTSEL** button while you plug
+   it into the computer. It shows up as a drive called **RPI-RP2**; copy the MicroPython `.uf2`
+   file for the Pico W onto it, and the Pico restarts.
+2. Run `firmware/pico/deploy.sh` to upload the OpenFlaps firmware. The full steps, and what to
+   install first, are in [INSTALL-pico.md](../firmware/pico/INSTALL-pico.md).
+3. On its first start the Pico doesn't know your WiFi yet, so it opens its own network,
+   **OpenFlap-Setup** (password `openflap1`), and its LED stays **off**. Join that network from
+   a phone or laptop, open `http://192.168.4.1/`, enter your WiFi name and password, and save.
+   The Pico restarts and joins your WiFi.
+4. With no characters connected yet, its LED now **blinks slowly**, about once a second: it's
+   on your WiFi and waiting for characters.
+
+The LED tells you how the Pico is doing at any time:
+
+| LED | Meaning |
+|---|---|
+| On, steady | On your WiFi, and characters found |
+| Slow blink (about 1 per second) | On your WiFi, no characters found yet |
+| Fast blink (about 3 per second) | Characters found, but not on your WiFi |
+| Off | Neither; also while it waits for its WiFi details (step 3 above) |
+
+**From a real build:**
+
+| Connected over USB | First start: LED off | On your WiFi: slow blink |
+|---|---|---|
+| ![Pico PCB connected over USB](images/photos/11l-pico-usb.jpg) | ![LED off on the first start](images/photos/11m-pico-led-off.jpg) | ![LED blinking slowly](images/photos/11n-pico-led-slow-blink.gif) |
+
+### Mount it in the case
+
+1. Press the four **M3 nuts (3)** into their pockets in the standoffs, from
+   the back of the case (they sit out of sight in the figure). They're meant to be tight, so
+   they don't fall out.
+2. Set the PCB in place and screw it down with the four **M3×8 screws (5)**.
+
+The **Pico Case Lid (7)**, its **screws (8)** and **nuts (6)** go on last, in step 17, once all
+the power cables are plugged in.
 
 **From a real build:**
 
@@ -426,20 +455,97 @@ doesn't touch the wheel.
 |---|---|
 | ![Parts](images/photos/11a-pico-case-parts.jpg) | ![Pico PCB screwed in](images/photos/11b-pico-pcb-in-case.jpg) |
 
-2. Set the case on the Lid of the first character and fasten it at the four corners with the
-   **M3×20 screws (2)**, from inside the case, into the corner nuts in the Frame.
+## Step 12 — Case on the first character
+
+The case goes on the right-hand character, before the block is joined.
+
+1. That character doesn't need its Front Connector Pegs: unscrew them, and keep the screws.
+   The corner nuts stay in the Frame.
+2. Put a **M3×20 screw (2)** through each corner of the case, and set it
+   on the Lid.
+3. Screw the case down into the corner nuts still in the Frame.
 
 **From a real build:**
 
-| Case and first character | Case on the first character | On the block of four |
-|---|---|---|
-| ![Case and first character](images/photos/11c-case-and-first-character.jpg) | ![Case on the first character](images/photos/11e-case-on-first-character.jpg) | ![On the block of four](images/photos/11f-case-on-block-of-four.jpg) |
+| Case and first character | Case on the first character |
+|---|---|
+| ![Case and first character](images/photos/11c-case-and-first-character.jpg) | ![Case on the first character](images/photos/11e-case-on-first-character.jpg) |
 
-3. Connect the Pico PCB to the Backboard PCB at the back of the display with two cables:
-   - **power:** a 2-wire cable with **JST XH** connectors, from one of the Pico PCB's 5V
-     outputs to the Backboard's **5V** connector;
-   - **I²C:** a 2-wire cable with **2.54 mm pitch** connectors, from the Pico PCB's I²C header
-     to the Backboard's **I2CIN** header.
+## Step 13 — Join the block of four
+
+You need the four characters, the Backboard PCB and six Character Attachment Clips.
+
+![Joining four characters](images/12-chain-join.png)
+
+1. Line the characters up along X, with the one carrying the Pico case at the +X end. Push
+   each character's **Front Connector Pegs (1)** into the hex pockets in the side of the next
+   one, until the Frames butt together at a 34.5 mm pitch. It's a tight fit, and they
+   need to be well aligned.
+
+**From a real build:**
+
+| One character | Two joined | Three joined | All four |
+|---|---|---|---|
+| ![One character](images/photos/10a-chain-one-character.jpg) | ![Two joined](images/photos/10b-chain-two-joined.jpg) | ![Three joined](images/photos/10c-chain-three-joined.jpg) | ![All four](images/photos/10d-chain-four-joined.jpg) |
+
+![Character Attachment Clips](images/13-chain-clips.png)
+
+2. Clip each joint together, top **(1)** and bottom **(2)**: three joints take six
+   **Character Attachment Clips**. The Frames have matching grooves on their top and bottom
+   edges; the clip is symmetric, so either way round fits, with its hooked ends pointing into
+   the groove. To take a clip off again, use the printed **Clip Remover Tool**.
+
+![Backboard PCB](images/14-chain-backboard.png)
+
+3. Last, the **Backboard PCB (1)**. The **UP ↑** arrow printed on it must point to the top of
+   the display. Line up all four connectors with the ones at the back of the characters and
+   push it on, until each one sits flush. It gives the block power (its **5V** connector) and
+   the I²C bus.
+
+**From a real build:**
+
+| Backboard PCB in place | On the block of four |
+|---|---|
+| ![Backboard PCB in place](images/photos/10e-chain-backboard.jpg) | ![On the block of four](images/photos/11f-case-on-block-of-four.jpg) |
+
+**The finished block** (the Pico case isn't drawn here):
+
+| Front | Back |
+|---|---|
+| ![Front](images/15a-chain-front.png) | ![Back](images/15b-chain-back.png) |
+
+## Step 14 — Make the cables
+
+Two cables connect the block to the Pico PCB.
+
+1. **Power:** a two-wire cable rated for **at least 5 A**, with a 2-pin **JST XH** connector at
+   each end (JST, not Dupont). The first block's cable is about **10 cm**. Each block further
+   from the Pico case needs 14 cm more (one block of 4), or cut each one to length.
+
+   **Polarity matters.** Hold each connector with the latch on top: **red on the left, black on
+   the right, at both ends**. Get it wrong and you can damage the boards. Check it with a
+   multimeter if in doubt.
+2. **I²C:** about **35 mm** of the same two-conductor wire as the limit switch, with a
+   **male** 2.54 mm Dupont connector on one end and a **female** one on the other. On the male
+   side, trim the plastic housing a little shorter: the connector sits in a tight spot on the
+   Pico PCB (step 15). Skip this cable if you use the optional adapter PCB.
+
+## Step 15 — Connect and pair
+
+1. Plug the power cable into any of the Pico PCB's **eight JST XH outputs**, and into the
+   **5V** connector on the Backboard. There's one output per block of four, so no single wire
+   carries the whole display's current. Check again: minus (−) to black, plus (+) to red, on
+   both boards.
+2. Then the I²C cable, Backboard first, into its **I2CIN** header. The **top** wire on the
+   Backboard goes to the **top** pin of the Pico PCB's I²C header. If it's reversed, it just
+   won't work; nothing gets damaged.
+
+   **Optional: the Pico Connector PCB.** The I²C cable is a tight fit. The small adapter board
+   in [`hardware/pcb/pico-connector/`](../hardware/pcb/pico-connector/) makes this connection much
+   cleaner: its female **PICOIN** header goes onto the Pico PCB's I²C header, and its male
+   right-angle **OUT1** into the Backboard's **I2CIN**, in place of the cable. You can order it
+   assembled from a PCB fab like the other boards, or mill it on a small CNC router and solder
+   the three headers yourself.
 
 **From a real build:**
 
@@ -447,17 +553,70 @@ doesn't touch the wheel.
 |---|
 | ![Power and I²C cables to the Backboard](images/photos/11g-cables-to-backboard.jpg) |
 
-4. Drop the three **M3 nuts (6)** into the slots in the top, bottom and front walls of the case, put
-   on the **Pico Case Lid (7)**, with the "Open Flaps" lettering facing out, and fasten it
-   with the three **M3×20 screws (8)**.
+3. With the Pico programmed and on your WiFi (step 11), plug the 5 V supply into the Pico PCB.
+   Its LED blinks slowly until the first character is in pairing mode, then stays on.
+4. Now pair each character, **from right to left** as seen from the front, starting with the
+   one next to the Pico case:
+   1. With the Button Press Tool, long-press its button for **3 seconds**, until it shows `P`.
+      It's in pairing mode.
+   2. In the web interface (`http://openflaps.local/`), open the **Modules** page and give it
+      the next address. It joins the display straight away.
+   3. Move on to the character to its left.
 
-**From a real build:**
+   The firmware writes text from the lowest address at the right, so pairing in another order
+   scrambles it. Calibrate each character's offset from the same page if a flap stops a little
+   off.
 
-| Lid, screws and nuts | Lid on |
-|---|---|
-| ![Lid, screws and nuts](images/photos/11h-lid-parts.jpg) | ![Lid on](images/photos/11i-lid-closed.jpg) |
+With four characters, you can show the time.
 
-## Complete
+---
+
+# Part 3 — Add more characters
+
+## Step 16 — Add a second block
+
+To make the display longer, build another block of four (Part 1, then step 13). This one
+**keeps its Front Connector Pegs**, and gets its own Backboard PCB and its own power cable,
+long enough to reach the Pico PCB (step 14). It needs no I²C cable.
+
+![Back Cover](images/16-back-cover.png)
+
+1. Optional: slide a printed **Back Cover (2)** onto the new block's back, over the **Backboard
+   (1)**, for a clean finish. It goes on from the right-hand end (+X, on the left in this view
+   from the back), so do it before joining the blocks: its lips run in the grooves along the
+   Frames, and the pegs at its closed end go into the right-hand character. Its holes let the Button
+   Press Tool reach each pairing button.
+2. Push the two blocks together, the new one on the left (−X): its pegs go into the first
+   block's leftmost character, and the two Backboards plug into each other for I²C, so only
+   power needs its own cable.
+3. Plug the new block's power cable into a free JST XH output on the Pico PCB and into its
+   Backboard's **5V** connector, with the same polarity as in step 14.
+4. Clip the blocks together, top and bottom, with two Character Attachment Clips.
+5. Optional: slide a Back Cover onto the first block too. If you use the adapter PCB, unplug it
+   first, or the cover won't slide on; then plug it back in.
+
+For more characters, keep adding blocks to the left the same way. The Pico PCB has eight power
+outputs, so it can drive up to eight blocks, 32 characters.
+
+## Step 17 — Close both ends
+
+1. On the controller side, the **Pico Case Lid** closes both the Pico case and the end of the
+   Backboard: drop two **M3** nuts into the slots in the top and bottom walls
+   of the case, put the lid on with the "Open Flaps" lettering facing out, and fasten it with
+   two **M3×20** screws.
+2. Optional: on the other end, the printed **Backboard End Cap (1)** pushes into the last character
+   and is held with the same **Character Attachment Clips (2)**, top and bottom.
+
+![Backboard End Cap](images/17-end-cap.png)
+
+## Step 18 — Pair the new characters
+
+Plug the display in, and pair the new characters the same way as in step 15: right to left,
+long-press each one's button through the Back Cover until it shows `P`, then give it the next
+address on the Modules page.
+
+With more characters, the clock layout gets room for a colon, and AM or PM. That's a finished
+split-flap display.
 
 | Front | Back |
 |---|---|
@@ -469,16 +628,95 @@ doesn't touch the wheel.
 |---|---|
 | ![The finished display](images/photos/11k-finished-front.jpg) | ![From the Pico case side](images/photos/11j-finished-angled.jpg) |
 
-## Then
+---
 
-1. Deploy the Pico firmware (`firmware/pico/deploy.sh`).
-2. Pair the characters **right to left** as seen from the front, starting with the one next to
-   the Pico case: long-press a character's button (3 s) to put it in pairing mode, assign it the
-   next address from the *Modules* page, then move on to the character to its left. The
-   firmware writes text from the lowest address at the right, so pairing in another order
-   scrambles it. Then calibrate each one's offset from the same page.
+# Part 4 — Optional extras
+
+## Step 19 — Stack a second row
+
+Two rows of characters can sit on top of each other, for example two rows of 16. Build the
+second row like the first one (Parts 1 to 3), with its own Pico Case, Pico Case Lid and End
+Cap, but **no Pico PCB**: its case stays empty, and the Pico PCB in the top row drives both
+rows.
+
+1. **Clips.** In the middle of each block of four, between its second and third character,
+   take the **Character Attachment Clip** off the top of the bottom row with the **Clip Remover
+   Tool**, and put a **Double Character Attachment Clip** in its place. Take off the matching
+   clips on the underside of the top row, so the double clips have room.
+
+**From a real build:**
+
+| Double clip | A single clip and the Clip Remover Tool | Double clip in its slot |
+|---|---|---|
+| ![Double clip](images/photos/19a-double-clip.jpg) | ![A single clip and the Clip Remover Tool](images/photos/19b-clip-and-remover-tool.jpg) | ![Double clip in its slot](images/photos/19c-double-clip-in-place.jpg) |
+
+2. **Stack.** Set the top row on the bottom one, Pico cases at the same end, and press it down
+   onto the double clips. The clips keep the rows aligned; they don't hold them together.
+   **Never lift the display by the top row.**
+3. **Power.** Each block of four still gets its own power cable from the Pico PCB, so two rows
+   of 16 use all eight outputs. The bottom row's cables run up from its empty case into the top
+   case through the openings in the cases, so make them about 10 cm longer than the top row's
+   (step 14), with the same polarity.
+
+| Cables loose | All eight plugged in |
+|---|---|
+| ![Cables loose](images/photos/19d-power-cables-loose.jpg) | ![All eight plugged in](images/photos/19e-power-cables-plugged.jpg) |
+
+4. **I²C between the rows.** At the far left end (−X), each row's last Backboard has a free
+   male I²C header. Join the two with the I²C cable between rows (a female 2.54 mm Dupont
+   connector on each end, cut to length), **top pin to top pin**: both
+   Backboards point the same way up, so a cable that isn't twisted does it. As in step 15, a
+   reversed cable just won't work; nothing gets damaged.
+
+| The two row ends | The cable | Plugged in |
+|---|---|---|
+| ![The two row ends](images/photos/19f-row-ends.jpg) | ![The cable](images/photos/19g-row-i2c-cable.jpg) | ![Plugged in](images/photos/19h-row-i2c-plugged.jpg) |
+
+5. **Close the ends.** Put the bottom row's End Cap on, with the cable running up through the
+   notch in it, then the top row's, and clip each one on, top and bottom, as in step 17. Close
+   both Pico cases with their lids. To move the display, hold it by the bottom row.
+
+| Bottom End Cap on | Both End Caps on | The Pico case end |
+|---|---|---|
+| ![Bottom End Cap on](images/photos/19i-end-cap-bottom.jpg) | ![Both End Caps on](images/photos/19j-end-caps-on.jpg) | ![The Pico case end](images/photos/19k-pico-case-end.jpg) |
+
+6. **Pair.** The firmware expects the **bottom row to hold the lowest addresses**, each row
+   numbered from right to left. Pair the bottom row first, right to left as in step 15, then the
+   top row. If the top row was already paired as a one-row display, first move its characters
+   to higher addresses on the Modules page (add the number of characters in the bottom row to
+   each one's address), then pair the bottom row from the first address.
+7. **Rows.** On the **Setup** page, under **Rows**, set **Characters per row** (16 for two rows of
+   16) and save. Line 1 is the top row.
+
+![Two rows](images/photos/19l-two-rows-finished.jpg)
+
+## Step 20 — Indoor sensor
+
+A BME280 sensor adds indoor temperature, humidity and pressure to the layouts. It plugs into
+either of the two 4-pin accessory connectors on the Pico PCB (**ACCI2C1** and **ACCI2C2**, next
+to the Pico W). Nothing needs setting up: the Pico finds it when it starts.
+
+1. Solder a 4-pin JST XH header onto the sensor module.
+2. Make a four-wire cable with a 4-pin JST XH connector at each end, wired straight through.
+   The Pico PCB's connector carries, in order, **3.3 V, GND, SCL, SDA** (SDA on GP2, SCL on GP3).
+   Check that your module's pins come in the same order (VIN or VCC, GND, SCL, SDA) before you
+   plug it in, and that it runs on 3.3 V.
+3. Plug the cable into the Pico PCB and the sensor, and route it out through the notch in the
+   Pico Case Lid, so the sensor stays outside the case: the electronics' heat would skew its
+   reading.
+
+**From a real build:**
+
+| Sensor with its header | Sensor and cable | Plugged into the Pico PCB | Outside the case |
+|---|---|---|---|
+| ![Sensor with its header](images/photos/20a-sensor-with-header.jpg) | ![Sensor and cable](images/photos/20b-sensor-and-cable.jpg) | ![Plugged into the Pico PCB](images/photos/20c-sensor-plugged-in.jpg) | ![Outside the case](images/photos/20d-sensor-outside.jpg) |
+
+The sensor fields (`indoor_temp_f`, `indoor_temp_c`, `indoor_humidity`, `pressure_hpa`) then
+show up in the Layouts card on the Setup page.
 
 ## Tips
 
 - Sand gear teeth lightly if they bind (400-grit).
 - If flaps don't clip on easily, check your extrusion multiplier; PLA shrinkage varies.
+- A character that shows a red **NO HOME** marker on the Modules page couldn't find its limit
+  switch: check the drum isn't jammed and the switch is wired and plugged in.

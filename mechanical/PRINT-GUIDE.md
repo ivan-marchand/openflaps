@@ -24,9 +24,14 @@ All STLs are in `mechanical/stl/`. The models are licensed
 | `Split Flap Character - Stepper Motor Gear Spacer.stl` | 1 per character |
 | `Split Flap Character - Lid.stl` | 1 per character |
 | `Split Flap Character - Front Connector Peg.stl` | 4 per character, none on the one next to the Pico case |
-| `Split Flap Character - Character Attachment Clip.stl` | 2 per joint between characters (top and bottom) |
-| `Split Flap Character - Pico Case.stl` | 1 per display |
-| `Split Flap Character - Pico Case Lid.stl` | 1 per display |
+| `Split Flap Character - Character Attachment Clip.stl` | 2 per joint (top and bottom): between characters, between blocks, and on the end cap away from the Pico case |
+| `Split Flap Character - Pico Case.stl` | 1 per row (only the top one holds the Pico PCB) |
+| `Split Flap Character - Pico Case Lid.stl` | 1 per row |
+| `Split Flap Character - Back Cover.stl` | 1 per block of 4 (optional) |
+| `Split Flap Character - Backboard End Cap.stl` | 1 per row, on the end away from the Pico case (optional) |
+| `Split Flap Character - Button Press Tool.stl` | 1 (tool) |
+| `Split Flap Character - Clip Remover Tool.stl` | 1 (tool) |
+| `Split Flap Character - Double Character Attachment Clip.stl` | 1 per block of 4 in the bottom row; only for a second row (optional) |
 <!-- END GENERATED PARTS -->
 
 ---

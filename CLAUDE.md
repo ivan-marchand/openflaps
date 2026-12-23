@@ -16,7 +16,7 @@ firmware/pico/        # MicroPython: HTTP server, I2C master, web UI
 firmware/attiny84/    # Arduino C++: I2C slave, stepper motor control
 mechanical/stl/       # 3D-printable STL files
 mechanical/           # PRINT-GUIDE.md assembly instructions
-hardware/pcb/         # Gerbers, BOMs, pick-and-place, schematics, renders: controller (per character), daisy-chain (per 4), pico-controller
+hardware/pcb/         # Gerbers, BOMs, pick-and-place, schematics, renders: controller (per character), daisy-chain (per 4), pico-controller, pico-connector (optional I²C adapter)
 frontend/             # Vite + Preact SPA (source for the web UI)
 tools/                # Python utilities: character flap 3MF generator, assembly guide generator, release script (builds to gitignored release/)
 ```
@@ -570,14 +570,20 @@ All three are gitignored.
 - Frontend: `npm run build` in `frontend/`
 - Tools: `python tools/generate_flaps.py`
 - Assembly guide: `python tools/generate_assembly_guide.py --character "Character Assembly.3mf"` (plus
-  `--four` / `--pico` for parts 2 and 3) regenerates `mechanical/images/`, `mechanical/ASSEMBLY-GUIDE.md` and
-  the parts block in `PRINT-GUIDE.md` after an STL or CAD change. The CAD assembly 3MFs are not in the repo;
+  `--four "Daisy Chain.3mf"` / `--pico "Pico Case.3mf"`) regenerates `mechanical/images/`, `mechanical/ASSEMBLY-GUIDE.md` and
+  the parts block in `PRINT-GUIDE.md` after an STL or CAD change. The guide follows the assembly video:
+  18 steps in 3 parts (1–10 build one character, 11–15 the first block of four with the Pico case, cables and
+  pairing, 16–18 more blocks, back covers and end caps), and its step numbers match the video's chapters.
+  An optional Part 4 follows: 19 a second row on top (Double Character Attachment Clips, the row-to-row I²C
+  cable, bottom row paired first) and 20 the BME280 sensor. Steps 14, 15, 19 and 20 have no CAD figures; a new printed part goes in `PRINTED` in the script, with the steps it's used in. The CAD assembly 3MFs are not in the repo;
   `--no-images` / `--check` need none. Edit `tools/assembly_guide/assembly-guide.md.tmpl` for text; never
   hand-edit `ASSEMBLY-GUIDE.md`. The fan of flaps in the figures shows the real printed characters from
   the 45 flap 3MFs in `mechanical/stl/flaps/` (`tools/generate_flaps.py` output; `--flap-glyphs DIR`
   points it at another set). Photos of a real build sit next to the figures; they are shrunk
   copies in `mechanical/images/photos/`, re-imported with `--photos "path/to/photos"` (full-size originals
-  and the step notes live outside the repo, in the design folder's `build-log/`).
+  and the step notes live outside the repo, in the design folder's `build-log/`). `--photos` re-saves as
+  JPEG, so an animated GIF (step 11's blinking LED) is copied in by hand. The PDF shows a GIF's **last**
+  frame (MuPDF), so the loop is ordered to start and end with the LED on.
 - Release: `tools/release.sh <version> [--dry-run]` (calendar version `YYYY.MM`, or `YYYY.MM.N` for a
   second one in a month; used verbatim as the tag) builds the **hardware kit**
   `release/<version>/openflaps-<version>.zip` — STLs, flap 3MFs, the two guides as PDFs (`markdown-pdf`,
